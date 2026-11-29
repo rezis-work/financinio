@@ -49,6 +49,7 @@
 	let tinLookupResult = $state<RsGeTinLookupResult | null>(null);
 	let tinLookupLoading = $state(false);
 	let tinLookupError = $state<string | null>(null);
+	let accountsFetched = false;
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const NAV_PAGES = [
@@ -85,7 +86,8 @@
 			tinLookupResult = null;
 			tinLookupError = null;
 			currencyStore.loadRates(auth.user?.base_currency || 'GEL');
-			if (allAccounts.length === 0) {
+			if (!accountsFetched) {
+				accountsFetched = true;
 				api.listAccounts().then((a) => (allAccounts = a)).catch(() => {});
 			}
 			setTimeout(() => inputEl?.focus(), 30);

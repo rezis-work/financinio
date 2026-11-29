@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api/client';
 	import type {
@@ -307,13 +307,16 @@
 		}
 	}
 
-	$effect(() => {
-		const _y = year;
-		loadOverview(overview !== null);
-	});
+	let lastLoadedYear: number | null = null;
 
-	onMount(() => {
-		loadOverview(false);
+	$effect(() => {
+		const targetYear = year;
+		if (targetYear === lastLoadedYear) return;
+		const isReload = lastLoadedYear !== null;
+		lastLoadedYear = targetYear;
+		untrack(() => {
+			loadOverview(isReload);
+		});
 	});
 </script>
 
