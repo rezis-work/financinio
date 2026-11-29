@@ -6,6 +6,7 @@
 	import FinancinioLoader from '$lib/components/FinancinioLoader.svelte';
 	import VoiceLedgerModal from '$lib/components/VoiceLedgerModal.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import NotificationDrawer from '$lib/components/NotificationDrawer.svelte';
 	import {
 		LayoutDashboard,
 		Wallet,
@@ -256,4 +257,5 @@
 	</div>
 
 	<VoiceLedgerModal open={voiceModalOpen} onClose={() => (voiceModalOpen = false)} />
+	<NotificationDrawer />
 {/if}
