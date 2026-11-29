@@ -34,6 +34,18 @@ class TaxSettingsUpdate(BaseModel):
     annual_threshold_gel: Decimal | None = Field(default=None, gt=Decimal("0"))
     taxpayer_id: str | None = Field(default=None, max_length=32)
     auto_tag_inflows: bool | None = None
+    business_name: str | None = Field(default=None, max_length=180)
+    business_address: str | None = Field(default=None, max_length=300)
+    bank_name: str | None = Field(default=None, max_length=120)
+    iban_gel: str | None = Field(default=None, max_length=64)
+    iban_usd: str | None = Field(default=None, max_length=64)
+    iban_eur: str | None = Field(default=None, max_length=64)
+    swift_code: str | None = Field(default=None, max_length=32)
+    accountant_email: str | None = Field(default=None, max_length=255)
+    vat_threshold_gel: Decimal | None = Field(default=None, gt=Decimal("0"))
+    reserve_tax_pct: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("50"))
+    reserve_ops_pct: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("80"))
+    reserve_savings_pct: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("80"))
 
 
 class TaxIncomeCreate(BaseModel):
@@ -45,6 +57,7 @@ class TaxIncomeCreate(BaseModel):
     nbg_rate_override: Decimal | None = Field(default=None, gt=Decimal("0"))
     transaction_id: UUID | None = None
     is_declared: bool = False
+    is_georgian_source: bool = False
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -55,6 +68,7 @@ class TaxIncomeUpdate(BaseModel):
     amount: Decimal | None = Field(default=None, gt=Decimal("0"))
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     is_declared: bool | None = None
+    is_georgian_source: bool | None = None
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -100,6 +114,27 @@ async def update_tax_settings(
         settings.taxpayer_id = payload.taxpayer_id.strip()[:32] or None
     if payload.auto_tag_inflows is not None:
         settings.auto_tag_inflows = payload.auto_tag_inflows
+    for field_name, max_len in (
+        ("business_name", 180),
+        ("business_address", 300),
+        ("bank_name", 120),
+        ("iban_gel", 64),
+        ("iban_usd", 64),
+        ("iban_eur", 64),
+        ("swift_code", 32),
+        ("accountant_email", 255),
+    ):
+        val = getattr(payload, field_name)
+        if val is not None:
+            setattr(settings, field_name, val.strip()[:max_len] or None)
+    if payload.vat_threshold_gel is not None:
+        settings.vat_threshold_gel = payload.vat_threshold_gel.quantize(Decimal("0.01"))
+    if payload.reserve_tax_pct is not None:
+        settings.reserve_tax_pct = payload.reserve_tax_pct.quantize(Decimal("0.01"))
+    if payload.reserve_ops_pct is not None:
+        settings.reserve_ops_pct = payload.reserve_ops_pct.quantize(Decimal("0.01"))
+    if payload.reserve_savings_pct is not None:
+        settings.reserve_savings_pct = payload.reserve_savings_pct.quantize(Decimal("0.01"))
     await db.commit()
     await db.refresh(settings)
     return {
@@ -108,6 +143,18 @@ async def update_tax_settings(
         "annual_threshold_gel": f"{settings.annual_threshold_gel:.2f}",
         "taxpayer_id": settings.taxpayer_id,
         "auto_tag_inflows": settings.auto_tag_inflows,
+        "business_name": settings.business_name,
+        "business_address": settings.business_address,
+        "bank_name": settings.bank_name,
+        "iban_gel": settings.iban_gel,
+        "iban_usd": settings.iban_usd,
+        "iban_eur": settings.iban_eur,
+        "swift_code": settings.swift_code,
+        "accountant_email": settings.accountant_email,
+        "vat_threshold_gel": f"{settings.vat_threshold_gel:.2f}",
+        "reserve_tax_pct": f"{settings.reserve_tax_pct:.2f}",
+        "reserve_ops_pct": f"{settings.reserve_ops_pct:.2f}",
+        "reserve_savings_pct": f"{settings.reserve_savings_pct:.2f}",
     }
 
 
@@ -141,6 +188,7 @@ async def create_tax_income_entry(
         tax_rate_pct=settings.tax_rate_pct,
         tax_due_gel=tax_due,
         is_declared=payload.is_declared,
+        is_georgian_source=payload.is_georgian_source,
         notes=payload.notes.strip()[:500] if payload.notes else None,
     )
     db.add(entry)
@@ -158,6 +206,7 @@ async def create_tax_income_entry(
         "tax_rate_pct": f"{entry.tax_rate_pct:.2f}",
         "tax_due_gel": f"{entry.tax_due_gel:.2f}",
         "is_declared": entry.is_declared,
+        "is_georgian_source": entry.is_georgian_source,
         "notes": entry.notes,
     }
 
@@ -202,6 +251,8 @@ async def update_tax_entry(
         entry.invoice_ref = payload.invoice_ref.strip()[:80] or None
     if payload.is_declared is not None:
         entry.is_declared = payload.is_declared
+    if payload.is_georgian_source is not None:
+        entry.is_georgian_source = payload.is_georgian_source
     if payload.notes is not None:
         entry.notes = payload.notes.strip()[:500] or None
 
@@ -225,6 +276,7 @@ async def update_tax_entry(
         "gel_amount": f"{entry.gel_amount:.2f}",
         "tax_due_gel": f"{entry.tax_due_gel:.2f}",
         "is_declared": entry.is_declared,
+        "is_georgian_source": entry.is_georgian_source,
     }
 
 

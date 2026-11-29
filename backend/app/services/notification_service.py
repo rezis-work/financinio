@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.models.accounting import ClientInvoice
 from app.models.base import utcnow
 from app.models.finance import Transaction
 from app.models.ingestion import UploadedDocument
@@ -390,6 +391,59 @@ async def evaluate_user_alerts(
                 action_url="/tax",
                 data={"pending_invoices": pending_inv, "pending_waybills": pending_wb},
             )
+
+    # 9. Georgia 100k GEL VAT Rolling Cap + Overdue Client Invoices (AR)
+    rolling_start = today - timedelta(days=365)
+    domestic_12m = sum(
+        (
+            e.gel_amount
+            for e in (
+                await db.scalars(
+                    select(TaxIncomeEntry).where(
+                        TaxIncomeEntry.user_id == user.id,
+                        TaxIncomeEntry.is_georgian_source.is_(True),
+                        TaxIncomeEntry.received_date >= rolling_start,
+                    )
+                )
+            ).all()
+        ),
+        Decimal("0.00"),
+    )
+    if domestic_12m >= Decimal("80000.00"):
+        pct = round(float(domestic_12m / Decimal("100000.00") * 100), 1)
+        _queue(
+            dedupe_key=f"vat_100k_cap:{month_tag}:{'crit' if pct >= 95 else 'warn'}",
+            kind="anomaly",
+            severity="alert" if pct >= 95 else "warning",
+            title=f"Georgia 100,000 ₾ VAT Cap Alert ({pct}%)",
+            body=(
+                f"Your rolling 12-month Georgian-source taxable turnover reached ₾{domestic_12m:,.2f}. "
+                f"Mandatory RS.ge VAT registration applies within 2 business days of crossing ₾100,000."
+            ),
+            action_url="/tax",
+            data={"domestic_12m_gel": f"{domestic_12m:.2f}", "pct": pct, "notify_email": True},
+        )
+
+    overdue_invs = (
+        await db.scalars(
+            select(ClientInvoice).where(
+                ClientInvoice.user_id == user.id,
+                ClientInvoice.status == "sent",
+                ClientInvoice.due_date < today,
+            )
+        )
+    ).all()
+    for inv in overdue_invs[:3]:
+        days_late = (today - inv.due_date).days
+        _queue(
+            dedupe_key=f"inv_overdue:{inv.id}:{month_tag}",
+            kind="bill_due",
+            severity="warning",
+            title=f"Overdue Client Invoice {inv.invoice_number} ({inv.currency} {inv.total_amount:.2f})",
+            body=f"{inv.client_name} is {days_late} day(s) past due (due {inv.due_date.isoformat()}).",
+            action_url="/tax",
+            data={"invoice_id": str(inv.id), "days_late": days_late},
+        )
 
     if created:
         await db.commit()

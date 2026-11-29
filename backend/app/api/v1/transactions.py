@@ -249,6 +249,12 @@ async def update_transaction(
         tx.tags = payload.tags
     if payload.is_transfer is not None:
         tx.is_transfer = payload.is_transfer
+    if payload.is_business is not None:
+        tx.is_business = payload.is_business
+    if payload.is_reverse_charge_vat is not None:
+        tx.is_reverse_charge_vat = payload.is_reverse_charge_vat
+        if payload.is_reverse_charge_vat:
+            tx.is_business = True
 
     await db.flush()
     for acc_id in {old_account_id, tx.account_id}:

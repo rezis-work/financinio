@@ -97,6 +97,12 @@ class Transaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     tags: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     is_transfer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_business: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    is_reverse_charge_vat: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     transfer_peer_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True
     )

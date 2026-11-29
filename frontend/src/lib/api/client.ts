@@ -1,6 +1,7 @@
 import { env } from '$env/dynamic/public';
 import type {
 	Account,
+	AccountingPnlResponse,
 	AccountsFxSummary,
 	ActionDecisionResponse,
 	AdminOverview,
@@ -17,6 +18,10 @@ import type {
 	ChatMessage,
 	ChatThread,
 	ChatThreadDetail,
+	ClientInvoiceItem,
+	ClientInvoiceLineItem,
+	ClientInvoicesOverview,
+	ComplianceCalendarResponse,
 	DashboardSummary,
 	DebtInput,
 	DebtPayoffComparison,
@@ -44,6 +49,7 @@ import type {
 	NotificationPreferences,
 	PaperPortfolio,
 	ParsedVoiceTransaction,
+	PaymentSplitResponse,
 	PortfolioHoldingsOverview,
 	ProactiveInsight,
 	QuoteDetail,
@@ -69,6 +75,7 @@ import type {
 	User,
 	UserMemoryItem,
 	UserNotificationItem,
+	VatRadarResponse,
 	VaultDocument,
 	VaultListResponse,
 	VoiceLanguage,
@@ -292,6 +299,8 @@ export const api = {
 			notes: string | null;
 			tags: string[];
 			is_transfer: boolean;
+			is_business: boolean;
+			is_reverse_charge_vat: boolean;
 			occurred_at: string;
 			amount: string;
 			direction: 'inflow' | 'outflow';
@@ -988,6 +997,7 @@ export const api = {
 		currency: string;
 		nbg_rate_override?: string | null;
 		is_declared?: boolean;
+		is_georgian_source?: boolean;
 		notes?: string | null;
 	}) =>
 		request<TaxIncomeEntryItem>('/tax/entries', {
@@ -1010,6 +1020,7 @@ export const api = {
 			amount: string;
 			currency: string;
 			is_declared: boolean;
+			is_georgian_source: boolean;
 			notes: string | null;
 		}>
 	) =>
@@ -1170,5 +1181,147 @@ export const api = {
 		request<{ ok: boolean; sms_2fa_activated: boolean }>('/rs-ge/sms/verify', {
 			method: 'POST',
 			body: JSON.stringify({ sms_code })
-		})
+		}),
+
+	// Georgian Accounting & Bookkeeping Suite (All 6 Features)
+	listClientInvoices: () => request<ClientInvoicesOverview>('/accounting/invoices'),
+
+	createClientInvoice: (payload: {
+		invoice_number?: string | null;
+		language?: 'bilingual' | 'en' | 'ka';
+		client_name: string;
+		client_email?: string | null;
+		client_tin?: string | null;
+		client_address?: string | null;
+		is_georgian_client?: boolean;
+		issue_date: string;
+		due_date: string;
+		currency: string;
+		vat_rate_pct?: string;
+		items: ClientInvoiceLineItem[];
+		notes?: string | null;
+	}) =>
+		request<ClientInvoiceItem>('/accounting/invoices', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	deleteClientInvoice: (invoiceId: string) =>
+		request<void>(`/accounting/invoices/${invoiceId}`, { method: 'DELETE' }),
+
+	sendClientInvoice: (invoiceId: string) =>
+		request<{ sent: boolean; detail: string; invoice: ClientInvoiceItem }>(
+			`/accounting/invoices/${invoiceId}/send`,
+			{ method: 'POST' }
+		),
+
+	markClientInvoicePaid: (
+		invoiceId: string,
+		payload: { paid_date?: string; account_id?: string | null } = {}
+	) =>
+		request<{ ok: boolean; invoice: ClientInvoiceItem }>(
+			`/accounting/invoices/${invoiceId}/mark-paid`,
+			{ method: 'POST', body: JSON.stringify(payload) }
+		),
+
+	fetchInvoicePrintHtml: async (invoiceId: string): Promise<string> => {
+		let token = getStoredAccessToken();
+		const doFetch = (authTok: string | null) =>
+			fetch(`${API_BASE}/accounting/invoices/${invoiceId}/print-html`, {
+				headers: authTok ? { Authorization: `Bearer ${authTok}` } : {},
+				credentials: 'include'
+			});
+		let res = await doFetch(token);
+		if (res.status === 401) {
+			token = await tryRefreshToken();
+			if (token) res = await doFetch(token);
+		}
+		if (!res.ok) throw new ApiError(res.status, 'Could not generate printable invoice');
+		return res.text();
+	},
+
+	getAccountingPnl: (year?: number, month?: number | null) => {
+		const qs = new URLSearchParams();
+		if (year) qs.set('year', String(year));
+		if (month) qs.set('month', String(month));
+		const q = qs.toString();
+		return request<AccountingPnlResponse>(`/accounting/pnl${q ? `?${q}` : ''}`);
+	},
+
+	autoTagBusinessExpenses: () =>
+		request<{
+			scanned_transactions: number;
+			newly_tagged_business: number;
+			newly_tagged_reverse_charge_vat: number;
+		}>('/accounting/expenses/auto-tag', { method: 'POST' }),
+
+	getVatRadar: () => request<VatRadarResponse>('/accounting/vat-radar'),
+
+	downloadAccountantPack: async (
+		year: number,
+		month: number | null,
+		fmt: 'xlsx' | 'zip'
+	): Promise<Blob> => {
+		const qs = new URLSearchParams({ year: String(year), fmt });
+		if (month) qs.set('month', String(month));
+		let token = getStoredAccessToken();
+		const doFetch = (authTok: string | null) =>
+			fetch(`${API_BASE}/accounting/accountant-pack/export?${qs.toString()}`, {
+				headers: authTok ? { Authorization: `Bearer ${authTok}` } : {},
+				credentials: 'include'
+			});
+		let res = await doFetch(token);
+		if (res.status === 401) {
+			token = await tryRefreshToken();
+			if (token) res = await doFetch(token);
+		}
+		if (!res.ok) throw new ApiError(res.status, 'Accountant Pack download failed');
+		return res.blob();
+	},
+
+	emailAccountantPack: (payload: {
+		year: number;
+		month?: number | null;
+		recipient_email?: string | null;
+	}) =>
+		request<{ sent: boolean; recipient: string; detail: string }>(
+			'/accounting/accountant-pack/email',
+			{ method: 'POST', body: JSON.stringify(payload) }
+		),
+
+	getComplianceCalendar: (year?: number) =>
+		request<ComplianceCalendarResponse>(`/accounting/calendar${year ? `?year=${year}` : ''}`),
+
+	upsertComplianceFiling: (
+		periodKey: string,
+		payload: {
+			filing_type: string;
+			title: string;
+			due_date: string;
+			status: 'upcoming' | 'filed' | 'not_applicable';
+			rs_confirmation_number?: string | null;
+			tax_amount_gel?: string | null;
+			notes?: string | null;
+		}
+	) =>
+		request<{ ok: boolean; period_key: string; status: string }>(
+			`/accounting/calendar/${encodeURIComponent(periodKey)}`,
+			{ method: 'PUT', body: JSON.stringify(payload) }
+		),
+
+	previewPaymentSplit: (amount: string, currency = 'USD') =>
+		request<PaymentSplitResponse>(
+			`/accounting/payment-split?amount=${encodeURIComponent(amount)}&currency=${encodeURIComponent(currency)}`
+		),
+
+	logTaxReserveTransfer: (payload: {
+		from_account_id: string;
+		to_account_id: string;
+		amount: string;
+		note?: string;
+	}) =>
+		request<{ ok: boolean; amount: string; currency: string }>(
+			'/accounting/payment-split/log-transfer',
+			{ method: 'POST', body: JSON.stringify(payload) }
+		)
 };

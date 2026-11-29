@@ -1,3 +1,4 @@
+from app.models.accounting import ClientInvoice, TaxFilingChecklist
 from app.models.advisor import ChatMessage, ChatThread, ProactiveInsight
 from app.models.audit import AuditLog
 from app.models.base import Base
@@ -48,4 +49,6 @@ __all__ = [
     "SplitExpense",
     "RsGeConnection",
     "RsGeDocumentLink",
+    "ClientInvoice",
+    "TaxFilingChecklist",
 ]

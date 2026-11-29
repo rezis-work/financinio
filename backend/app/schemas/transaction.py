@@ -21,6 +21,8 @@ class TransactionCreate(BaseModel):
     notes: str | None = None
     tags: list[str] = Field(default_factory=list)
     is_transfer: bool = False
+    is_business: bool = False
+    is_reverse_charge_vat: bool = False
     transfer_account_id: UUID | None = None
 
 
@@ -35,6 +37,8 @@ class TransactionUpdate(BaseModel):
     notes: str | None = None
     tags: list[str] | None = None
     is_transfer: bool | None = None
+    is_business: bool | None = None
+    is_reverse_charge_vat: bool | None = None
 
 
 class TransactionResponse(BaseModel):
@@ -55,6 +59,8 @@ class TransactionResponse(BaseModel):
     notes: str | None
     tags: list[str]
     is_transfer: bool
+    is_business: bool = False
+    is_reverse_charge_vat: bool = False
     transfer_peer_id: UUID | None
     source_document_id: UUID | None
     ai_confidence: Decimal | None

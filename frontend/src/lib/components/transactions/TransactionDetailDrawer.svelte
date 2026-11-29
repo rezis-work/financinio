@@ -51,6 +51,8 @@
 	let tags = $state<string[]>([]);
 	let newTag = $state('');
 	let isTransfer = $state(false);
+	let isBusiness = $state(false);
+	let isReverseChargeVat = $state(false);
 
 	let saving = $state(false);
 	let creatingRule = $state(false);
@@ -92,6 +94,8 @@
 			tags = [...(transaction.tags ?? [])];
 			newTag = '';
 			isTransfer = transaction.is_transfer;
+			isBusiness = Boolean(transaction.is_business);
+			isReverseChargeVat = Boolean(transaction.is_reverse_charge_vat);
 			error = null;
 			ruleCreated = false;
 		}
@@ -132,7 +136,9 @@
 				occurred_at: occurredAt,
 				notes: notes.trim() || null,
 				tags,
-				is_transfer: isTransfer
+				is_transfer: isTransfer,
+				is_business: isBusiness || isReverseChargeVat,
+				is_reverse_charge_vat: isReverseChargeVat
 			});
 			onSaved(updated);
 			onClose();
@@ -455,6 +461,31 @@
 					</div>
 					<input type="checkbox" bind:checked={isTransfer} class="rounded border-slate-700" />
 				</label>
+
+				<!-- Business Expense & 18% Reverse-Charge VAT Toggles -->
+				<div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+					<label class="flex items-center justify-between gap-3 cursor-pointer">
+						<div class="text-xs">
+							<div class="font-medium text-white">Business / Deductible Expense</div>
+							<div class="text-[11px] text-slate-400">Include in Business P&amp;L &amp; Accountant Pack</div>
+						</div>
+						<input type="checkbox" bind:checked={isBusiness} class="rounded border-slate-700" />
+					</label>
+					<label class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/80 cursor-pointer">
+						<div class="text-xs">
+							<div class="font-medium text-amber-200">18% Reverse-Charge VAT (Foreign B2B)</div>
+							<div class="text-[11px] text-slate-400">Foreign SaaS / cloud / ads (უკუდაბეგვრა)</div>
+						</div>
+						<input
+							type="checkbox"
+							bind:checked={isReverseChargeVat}
+							onchange={() => {
+								if (isReverseChargeVat) isBusiness = true;
+							}}
+							class="rounded border-slate-700"
+						/>
+					</label>
+				</div>
 
 				<!-- 1-Click Split Bill / IOU -->
 				<div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">

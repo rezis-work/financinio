@@ -76,6 +76,8 @@ export interface Transaction {
 	notes: string | null;
 	tags: string[];
 	is_transfer: boolean;
+	is_business?: boolean;
+	is_reverse_charge_vat?: boolean;
 	transfer_peer_id: string | null;
 	source_document_id: string | null;
 	ai_confidence: string | null;
@@ -977,6 +979,18 @@ export interface TaxSettingsData {
 	annual_threshold_gel: string;
 	taxpayer_id: string | null;
 	auto_tag_inflows: boolean;
+	business_name?: string | null;
+	business_address?: string | null;
+	bank_name?: string | null;
+	iban_gel?: string | null;
+	iban_usd?: string | null;
+	iban_eur?: string | null;
+	swift_code?: string | null;
+	accountant_email?: string | null;
+	vat_threshold_gel?: string;
+	reserve_tax_pct?: string;
+	reserve_ops_pct?: string;
+	reserve_savings_pct?: string;
 }
 
 export interface TaxMonthlyRow {
@@ -1003,6 +1017,7 @@ export interface TaxIncomeEntryItem {
 	tax_rate_pct: string;
 	tax_due_gel: string;
 	is_declared: boolean;
+	is_georgian_source?: boolean;
 	notes: string | null;
 }
 
@@ -1268,5 +1283,136 @@ export interface RsGeWaybillDetail {
 		price_gel: string;
 		amount_gel: string;
 		unit: string;
+	}>;
+}
+
+// --- Georgian Accounting & Bookkeeping Suite (All 6 Features) ---
+
+export interface ClientInvoiceLineItem {
+	description: string;
+	quantity: number;
+	unit: string;
+	unit_price: string;
+	line_total?: string;
+}
+
+export interface ClientInvoiceItem {
+	id: string;
+	invoice_number: string;
+	language: 'bilingual' | 'en' | 'ka';
+	status: 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+	client_name: string;
+	client_email: string | null;
+	client_tin: string | null;
+	client_address: string | null;
+	is_georgian_client: boolean;
+	issue_date: string;
+	due_date: string;
+	paid_at: string | null;
+	days_overdue: number;
+	currency: string;
+	subtotal: string;
+	vat_rate_pct: string;
+	vat_amount: string;
+	total_amount: string;
+	items: ClientInvoiceLineItem[];
+	notes: string | null;
+	tax_income_entry_id: string | null;
+	rs_invoice_id: number | null;
+}
+
+export interface ClientInvoicesOverview {
+	count: number;
+	outstanding_gel: string;
+	overdue_gel: string;
+	overdue_count: number;
+	paid_ytd_gel: string;
+	items: ClientInvoiceItem[];
+}
+
+export interface AccountingPnlResponse {
+	year: number;
+	month: number | null;
+	gross_revenue_gel: string;
+	business_expenses_gel: string;
+	personal_expenses_gel: string;
+	net_profit_gel: string;
+	profit_margin_pct: number;
+	business_tx_count: number;
+	expense_breakdown: Array<{ category: string; amount_gel: string; share_pct: number }>;
+	regime_comparison: Array<{
+		key: string;
+		name: string;
+		tax_gel: string;
+		effective_rate_pct: number;
+		net_after_tax_gel: string;
+		note: string;
+	}>;
+	recommended_regime: string;
+}
+
+export interface VatRadarResponse {
+	rolling_window_start: string;
+	rolling_window_end: string;
+	vat_threshold_gel: string;
+	domestic_taxable_12m_gel: string;
+	foreign_export_12m_gel: string;
+	vat_threshold_pct: number;
+	vat_remaining_gel: string;
+	vat_alert_level: 'safe' | 'warning' | 'critical';
+	reverse_charge_month_base_gel: string;
+	reverse_charge_month_vat_gel: string;
+	reverse_charge_ytd_base_gel: string;
+	reverse_charge_ytd_vat_gel: string;
+	reverse_charge_items: Array<{
+		transaction_id: string;
+		date: string;
+		vendor: string;
+		native_amount: string;
+		currency: string;
+		gel_amount: string;
+		reverse_vat_18_gel: string;
+	}>;
+}
+
+export interface ComplianceCalendarItem {
+	period_key: string;
+	filing_type: string;
+	title: string;
+	due_date: string;
+	days_until_due: number;
+	is_overdue: boolean;
+	status: 'upcoming' | 'filed' | 'not_applicable';
+	filed_at: string | null;
+	rs_confirmation_number: string | null;
+	tax_amount_gel: string;
+	vault_document_id: string | null;
+	notes: string | null;
+	guidance: string;
+}
+
+export interface ComplianceCalendarResponse {
+	year: number;
+	ytd_income_gel: string;
+	property_tax_40k_applies: boolean;
+	filed_count: number;
+	overdue_count: number;
+	total_deadlines: number;
+	items: ComplianceCalendarItem[];
+}
+
+export interface PaymentSplitResponse {
+	input_amount: string;
+	currency: string;
+	nbg_rate: string;
+	rate_source: string;
+	total_gel: string;
+	buckets: Array<{
+		key: string;
+		label: string;
+		pct: number;
+		native_amount: string;
+		gel_amount: string;
+		color: string;
 	}>;
 }

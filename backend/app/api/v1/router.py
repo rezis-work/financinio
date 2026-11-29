@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     account_data,
+    accounting,
     accounts,
     admin,
     advisor,
@@ -37,6 +38,7 @@ api_router.include_router(analytics.router)
 api_router.include_router(fx.router)
 api_router.include_router(tax.router)
 api_router.include_router(rs_ge.router)
+api_router.include_router(accounting.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(vault.router)
 api_router.include_router(budgets.router)

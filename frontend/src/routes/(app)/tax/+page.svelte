@@ -5,6 +5,9 @@
 	import type { TaxIncomeEntryItem, TaxSummaryResponse } from '$lib/api/types';
 	import { formatMoney } from '$lib/utils/format';
 	import RsGeHubPanel from '$lib/components/tax/RsGeHubPanel.svelte';
+	import ClientInvoicesPanel from '$lib/components/tax/ClientInvoicesPanel.svelte';
+	import PnlVatAccountantPanel from '$lib/components/tax/PnlVatAccountantPanel.svelte';
+	import ComplianceCalendarPanel from '$lib/components/tax/ComplianceCalendarPanel.svelte';
 	import {
 		Landmark,
 		Plus,
@@ -19,10 +22,13 @@
 		X,
 		Settings2,
 		ShieldCheck,
-		Search
+		Search,
+		FileText,
+		Scale,
+		CalendarCheck2
 	} from 'lucide-svelte';
 
-	let activeTab = $state<'ie' | 'rs_ge'>('ie');
+	let activeTab = $state<'ie' | 'rs_ge' | 'invoices' | 'pnl' | 'calendar'>('ie');
 	let rsConnected = $state(false);
 	let rsPendingCount = $state(0);
 	let tinAutoFillBusy = $state(false);
@@ -42,16 +48,28 @@
 	let invoiceRef = $state('');
 	let amount = $state('');
 	let currency = $state('USD');
+	let isGeorgianSource = $state(false);
 	let previewRate = $state<string | null>(null);
 	let loadingRate = $state(false);
 	let notes = $state('');
 	let saving = $state(false);
 
-	// Settings modal
+	// Settings modal (Tax Regime + Business Invoice Profile + Accountant + Reserve %)
 	let showSettings = $state(false);
 	let taxRateInput = $state('1.00');
 	let thresholdInput = $state('500000.00');
 	let taxpayerIdInput = $state('');
+	let businessNameInput = $state('');
+	let businessAddressInput = $state('');
+	let bankNameInput = $state('');
+	let ibanGelInput = $state('');
+	let ibanUsdInput = $state('');
+	let ibanEurInput = $state('');
+	let swiftCodeInput = $state('');
+	let accountantEmailInput = $state('');
+	let reserveTaxPctInput = $state('1.00');
+	let reserveOpsPctInput = $state('15.00');
+	let reserveSavingsPctInput = $state('20.00');
 	let savingSettings = $state(false);
 
 	async function loadTax(selectedYear = year) {
@@ -63,6 +81,17 @@
 			taxRateInput = res.settings.tax_rate_pct;
 			thresholdInput = res.settings.annual_threshold_gel;
 			taxpayerIdInput = res.settings.taxpayer_id || '';
+			businessNameInput = res.settings.business_name || '';
+			businessAddressInput = res.settings.business_address || '';
+			bankNameInput = res.settings.bank_name || '';
+			ibanGelInput = res.settings.iban_gel || '';
+			ibanUsdInput = res.settings.iban_usd || '';
+			ibanEurInput = res.settings.iban_eur || '';
+			swiftCodeInput = res.settings.swift_code || '';
+			accountantEmailInput = res.settings.accountant_email || '';
+			reserveTaxPctInput = res.settings.reserve_tax_pct || '1.00';
+			reserveOpsPctInput = res.settings.reserve_ops_pct || '15.00';
+			reserveSavingsPctInput = res.settings.reserve_savings_pct || '20.00';
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : 'Failed to load Tax & IE data';
 		} finally {
@@ -117,12 +146,14 @@
 				invoice_ref: invoiceRef.trim() || null,
 				amount,
 				currency,
+				is_georgian_source: isGeorgianSource,
 				notes: notes.trim() || null
 			});
 			showAdd = false;
 			clientName = '';
 			invoiceRef = '';
 			amount = '';
+			isGeorgianSource = false;
 			notes = '';
 			toast = 'Invoice logged with official NBG GEL conversion & 1% tax calculated!';
 			await loadTax(year);
@@ -151,6 +182,15 @@
 		}
 	}
 
+	async function toggleGeorgianSource(entry: TaxIncomeEntryItem) {
+		try {
+			await api.updateTaxEntry(entry.id, { is_georgian_source: !entry.is_georgian_source });
+			await loadTax(year);
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Could not update source';
+		}
+	}
+
 	async function handleSaveSettings(e: SubmitEvent) {
 		e.preventDefault();
 		savingSettings = true;
@@ -158,10 +198,21 @@
 			await api.updateTaxSettings({
 				tax_rate_pct: taxRateInput,
 				annual_threshold_gel: thresholdInput,
-				taxpayer_id: taxpayerIdInput.trim() || null
+				taxpayer_id: taxpayerIdInput.trim() || null,
+				business_name: businessNameInput.trim() || null,
+				business_address: businessAddressInput.trim() || null,
+				bank_name: bankNameInput.trim() || null,
+				iban_gel: ibanGelInput.trim() || null,
+				iban_usd: ibanUsdInput.trim() || null,
+				iban_eur: ibanEurInput.trim() || null,
+				swift_code: swiftCodeInput.trim() || null,
+				accountant_email: accountantEmailInput.trim() || null,
+				reserve_tax_pct: reserveTaxPctInput,
+				reserve_ops_pct: reserveOpsPctInput,
+				reserve_savings_pct: reserveSavingsPctInput
 			});
 			showSettings = false;
-			toast = 'Tax regime settings saved.';
+			toast = 'Accounting & IE Tax settings saved.';
 			await loadTax(year);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Could not update settings';
@@ -298,22 +349,22 @@
 		</div>
 	</div>
 
-	<!-- Primary Section Tabs: 1% IE Autopilot vs RS.ge Live Portal -->
+	<!-- Primary Section Tabs: 5-Tab Georgian Accounting & Tax Command Center -->
 	<div class="flex flex-wrap items-center gap-2 border-b border-slate-800/80 pb-3">
 		<button
 			type="button"
 			onclick={() => (activeTab = 'ie')}
-			class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'ie'
+			class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'ie'
 				? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
 				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
 		>
 			<Landmark class="w-3.5 h-3.5" />
-			1% IE Tax Autopilot
+			1% IE Autopilot
 		</button>
 		<button
 			type="button"
 			onclick={() => (activeTab = 'rs_ge')}
-			class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'rs_ge'
+			class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'rs_ge'
 				? 'bg-cyan-500/15 border border-cyan-500/40 text-cyan-200'
 				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
 		>
@@ -328,6 +379,36 @@
 				</span>
 			{/if}
 		</button>
+		<button
+			type="button"
+			onclick={() => (activeTab = 'invoices')}
+			class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'invoices'
+				? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
+		>
+			<FileText class="w-3.5 h-3.5" />
+			Client Invoices (EN/KA)
+		</button>
+		<button
+			type="button"
+			onclick={() => (activeTab = 'pnl')}
+			class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'pnl'
+				? 'bg-cyan-500/15 border border-cyan-500/40 text-cyan-200'
+				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
+		>
+			<Scale class="w-3.5 h-3.5" />
+			P&amp;L, VAT &amp; Accountant Pack
+		</button>
+		<button
+			type="button"
+			onclick={() => (activeTab = 'calendar')}
+			class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'calendar'
+				? 'bg-amber-500/15 border border-amber-500/40 text-amber-200'
+				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
+		>
+			<CalendarCheck2 class="w-3.5 h-3.5" />
+			Calendar &amp; Safe Draw
+		</button>
 	</div>
 
 	{#if activeTab === 'rs_ge'}
@@ -338,6 +419,15 @@
 				rsPendingCount = pending;
 			}}
 		/>
+	{:else if activeTab === 'invoices'}
+		<ClientInvoicesPanel onPaid={() => loadTax(year)} />
+	{:else if activeTab === 'pnl'}
+		<PnlVatAccountantPanel
+			{year}
+			accountantEmailDefault={summary?.settings.accountant_email || ''}
+		/>
+	{:else if activeTab === 'calendar'}
+		<ComplianceCalendarPanel {year} />
 	{:else}
 		{#if toast}
 		<div class="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between">
@@ -539,6 +629,16 @@
 											<div class="inline-flex items-center gap-1">
 												<button
 													type="button"
+													onclick={() => toggleGeorgianSource(e)}
+													class="px-1.5 py-1 rounded-lg text-[9px] font-bold cursor-pointer {e.is_georgian_source
+														? 'bg-cyan-500/20 text-cyan-300'
+														: 'bg-slate-800/80 text-slate-500 hover:text-slate-300'}"
+													title="Toggle Georgian-source (counts toward 100k GEL VAT cap)"
+												>
+													{e.is_georgian_source ? 'GE VAT' : 'Export'}
+												</button>
+												<button
+													type="button"
 													onclick={() => toggleDeclared(e)}
 													class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold cursor-pointer {e.is_declared
 														? 'bg-emerald-500/15 text-emerald-300'
@@ -627,6 +727,11 @@
 				</label>
 			</div>
 
+			<label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+				<input type="checkbox" bind:checked={isGeorgianSource} class="rounded" />
+				<span>Georgian-source domestic client (counts toward 100,000 ₾ VAT cap)</span>
+			</label>
+
 			<div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-xs space-y-1">
 				<div class="flex items-center justify-between text-slate-400">
 					<span>Official NBG Rate ({receivedDate})</span>
@@ -654,31 +759,92 @@
 	</div>
 {/if}
 
-<!-- Tax Settings Modal -->
+<!-- Tax & Accounting Profile Settings Modal -->
 {#if showSettings}
 	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
 		<button type="button" onclick={() => (showSettings = false)} class="fixed inset-0 bg-slate-950/80 backdrop-blur-xs" aria-label="Close"></button>
-		<form onsubmit={handleSaveSettings} class="relative z-10 w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4 shadow-2xl">
+		<form onsubmit={handleSaveSettings} class="relative z-10 w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto">
 			<div class="flex items-center justify-between">
-				<h3 class="text-base font-bold text-white">IE Tax Regime Settings</h3>
+				<h3 class="text-base font-bold text-white">Accounting, Invoice &amp; Tax Settings</h3>
 				<button type="button" onclick={() => (showSettings = false)} class="p-1 text-slate-400 hover:text-white cursor-pointer"><X class="w-4 h-4" /></button>
 			</div>
-			<label class="block space-y-1 text-xs">
-				<span class="text-slate-400 font-medium">Turnover Tax Rate (%)</span>
-				<input bind:value={taxRateInput} type="number" step="0.01" min="0" max="50" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
-			</label>
-			<label class="block space-y-1 text-xs">
-				<span class="text-slate-400 font-medium">Annual Cap Threshold (GEL)</span>
-				<input bind:value={thresholdInput} type="number" step="1000" min="1000" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
-			</label>
-			<label class="block space-y-1 text-xs">
-				<span class="text-slate-400 font-medium">Taxpayer / IE ID (optional)</span>
-				<input bind:value={taxpayerIdInput} placeholder="e.g. 01024081234" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
-			</label>
-			<div class="flex justify-end gap-2">
+			<div class="grid grid-cols-2 gap-3 text-xs">
+				<label class="space-y-1">
+					<span class="text-slate-400 font-medium">Turnover Tax Rate (%)</span>
+					<input bind:value={taxRateInput} type="number" step="0.01" min="0" max="50" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+				</label>
+				<label class="space-y-1">
+					<span class="text-slate-400 font-medium">Annual Cap Threshold (GEL)</span>
+					<input bind:value={thresholdInput} type="number" step="1000" min="1000" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+				</label>
+				<label class="space-y-1">
+					<span class="text-slate-400 font-medium">Taxpayer / IE TIN</span>
+					<input bind:value={taxpayerIdInput} placeholder="01024081234" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+				</label>
+				<label class="space-y-1">
+					<span class="text-slate-400 font-medium">Accountant Email</span>
+					<input bind:value={accountantEmailInput} type="email" placeholder="accountant@firm.ge" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white outline-none" />
+				</label>
+			</div>
+
+			<div class="pt-2 border-t border-slate-800 space-y-2.5 text-xs">
+				<div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Invoice Seller &amp; Bank Details (EN/KA PDFs)</div>
+				<div class="grid grid-cols-2 gap-2.5">
+					<label class="space-y-1">
+						<span class="text-slate-400">Business / IE Legal Name</span>
+						<input bind:value={businessNameInput} placeholder="IE Revazi Karanadze" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white outline-none" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-slate-400">Bank Name</span>
+						<input bind:value={bankNameInput} placeholder="Bank of Georgia / TBC" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white outline-none" />
+					</label>
+				</div>
+				<label class="block space-y-1">
+					<span class="text-slate-400">Business Address</span>
+					<input bind:value={businessAddressInput} placeholder="Tbilisi, Georgia" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white outline-none" />
+				</label>
+				<div class="grid grid-cols-2 gap-2.5">
+					<label class="space-y-1">
+						<span class="text-slate-400">IBAN (GEL)</span>
+						<input bind:value={ibanGelInput} placeholder="GE29BG..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-slate-400">IBAN (USD)</span>
+						<input bind:value={ibanUsdInput} placeholder="GE29BG..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-slate-400">IBAN (EUR)</span>
+						<input bind:value={ibanEurInput} placeholder="GE29BG..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-slate-400">SWIFT / BIC</span>
+						<input bind:value={swiftCodeInput} placeholder="BAGAGE22" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num outline-none" />
+					</label>
+				</div>
+			</div>
+
+			<div class="pt-2 border-t border-slate-800 space-y-2 text-xs">
+				<div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Safe-Draw Payment Split Buckets (%)</div>
+				<div class="grid grid-cols-3 gap-2.5">
+					<label class="space-y-1">
+						<span class="text-slate-400">Tax Reserve %</span>
+						<input bind:value={reserveTaxPctInput} type="number" step="0.5" min="0" max="50" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-slate-400">Business Ops %</span>
+						<input bind:value={reserveOpsPctInput} type="number" step="1" min="0" max="80" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num" />
+					</label>
+					<label class="space-y-1">
+						<span class="text-slate-400">Savings / Wealth %</span>
+						<input bind:value={reserveSavingsPctInput} type="number" step="1" min="0" max="80" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono-num" />
+					</label>
+				</div>
+			</div>
+
+			<div class="flex justify-end gap-2 pt-2">
 				<button type="button" onclick={() => (showSettings = false)} class="px-4 py-2 rounded-xl bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
 				<button type="submit" disabled={savingSettings} class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold cursor-pointer">
-					{savingSettings ? 'Saving...' : 'Save'}
+					{savingSettings ? 'Saving...' : 'Save Settings'}
 				</button>
 			</div>
 		</form>
