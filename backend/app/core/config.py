@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     frontend_url: str = "https://financinio.vercel.app"
     cron_secret: str | None = None
 
+    # Georgia Revenue Service (rs.ge) SOAP Integration
+    rs_encryption_key: str | None = None
+    rs_waybill_url: str = "https://services.rs.ge/WayBillService/WayBillService.asmx"
+    rs_invoice_url: str = "https://www.revenue.mof.ge/ntosservice/ntosservice.asmx"
+    rs_taxpayer_url: str = "https://services.rs.ge/taxservice/taxpayerservice.asmx"
+
     @property
     def resend_configured(self) -> bool:
         return bool(self.resend_api_key)

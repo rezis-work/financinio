@@ -17,6 +17,7 @@ from app.api.v1 import (
     news,
     notifications,
     recurring,
+    rs_ge,
     splits,
     tax,
     transactions,
@@ -35,6 +36,7 @@ api_router.include_router(dashboard.router)
 api_router.include_router(analytics.router)
 api_router.include_router(fx.router)
 api_router.include_router(tax.router)
+api_router.include_router(rs_ge.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(vault.router)
 api_router.include_router(budgets.router)

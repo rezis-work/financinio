@@ -1145,3 +1145,128 @@ export interface ExecutiveCfoReportResponse {
 		unpaid_tax_reserve_gel: string;
 	};
 }
+
+// --- Georgia RS.ge Live Portal Integration ---
+
+export interface RsGeNaceItem {
+	code: string;
+	name: string;
+}
+
+export interface RsGeConnectionStatus {
+	connected: boolean;
+	service_user_masked: string | null;
+	tin: string | null;
+	rs_user_id: number;
+	un_id: number | null;
+	taxpayer_name: string | null;
+	legal_form: string | null;
+	taxpayer_status: string | null;
+	is_vat_payer: boolean | null;
+	address: string | null;
+	nace_codes: RsGeNaceItem[];
+	sms_2fa_activated: boolean;
+	eligibility_guard: {
+		status: 'ok' | 'review_recommended';
+		warnings: string[];
+	};
+	last_verified_at: string | null;
+	last_synced_at: string | null;
+	last_error: string | null;
+	cached_snapshot: Record<string, unknown>;
+}
+
+export interface RsGeTaxCard {
+	unpaid_tax_gel: string;
+	overpayment_gel: string;
+	penalties_gel: string;
+	net_liability_gel: string;
+	needs_sms_2fa: boolean;
+	line_items: Array<{
+		label: string;
+		unpaid_gel: string;
+		overpayment_gel: string;
+		penalty_gel: string;
+	}>;
+	quick_cash: Record<string, string>;
+}
+
+export interface RsGeReconciliation {
+	year: number;
+	financinio_ytd_gel: string;
+	rs_declared_income_gel: string;
+	rs_seller_invoiced_gel: string;
+	rs_z_report_gel: string;
+	rs_reference_total_gel: string;
+	variance_gel: string;
+	status: 'no_data' | 'rs_pending' | 'matched' | 'undeclared_gap' | 'rs_higher';
+	note: string;
+}
+
+export interface RsGeDocumentItem {
+	id?: string;
+	transaction_id?: string | null;
+	doc_kind: 'invoice' | 'waybill';
+	rs_doc_id: string;
+	doc_number: string | null;
+	direction: 'seller' | 'buyer';
+	counterparty_tin: string | null;
+	counterparty_name: string | null;
+	doc_date: string | null;
+	amount_gel: string;
+	status_code: string | null;
+	status_label: string | null;
+	needs_action: boolean;
+	is_confirmed?: boolean;
+	match_confidence?: number | null;
+}
+
+export interface RsGeOverviewResponse {
+	connected: boolean;
+	connection: RsGeConnectionStatus;
+	tax_card: RsGeTaxCard | null;
+	reconciliation: RsGeReconciliation | null;
+	pending_invoices: RsGeDocumentItem[];
+	pending_waybills: RsGeDocumentItem[];
+	z_report_total_gel: string;
+	synced_documents_count: number;
+	matched_documents_count: number;
+}
+
+export interface RsGeTinLookupResult {
+	tin: string;
+	found: boolean;
+	name: string | null;
+	legal_form: string | null;
+	status: string | null;
+	is_vat_payer: boolean | null;
+	address: string | null;
+	phone: string | null;
+	email: string | null;
+	un_id: number | null;
+}
+
+export interface RsGeInvoiceDetail {
+	invoice_id: number;
+	header: unknown;
+	items: Array<{
+		id: string;
+		goods: string;
+		unit: string;
+		quantity: string;
+		full_amount_gel: string;
+		vat_amount_gel: string;
+	}>;
+}
+
+export interface RsGeWaybillDetail {
+	waybill_id: number;
+	raw: unknown;
+	goods: Array<{
+		name: string;
+		quantity: string;
+		price_gel: string;
+		amount_gel: string;
+		unit: string;
+	}>;
+}

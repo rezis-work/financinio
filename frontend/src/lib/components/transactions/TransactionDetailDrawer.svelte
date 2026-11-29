@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api/client';
-	import type { Account, Category, Transaction } from '$lib/api/types';
+	import type { Account, Category, RsGeDocumentItem, Transaction } from '$lib/api/types';
 	import { formatMoney } from '$lib/utils/format';
 	import {
 		X,
@@ -19,7 +19,8 @@
 		Paperclip,
 		Eye,
 		UploadCloud,
-		Users
+		Users,
+		ShieldCheck
 	} from 'lucide-svelte';
 
 	let {
@@ -63,9 +64,16 @@
 	let splitNamesRaw = $state('');
 	let splitting = $state(false);
 	let splitCreatedMsg = $state<string | null>(null);
+	let linkedRsDocs = $state<RsGeDocumentItem[]>([]);
 
 	$effect(() => {
 		if (transaction) {
+			const txId = transaction.id;
+			linkedRsDocs = [];
+			api
+				.listRsDocuments({ transaction_id: txId })
+				.then((r) => (linkedRsDocs = r.items))
+				.catch(() => {});
 			splitOpen = false;
 			splitNamesRaw = '';
 			splitCreatedMsg = null;
@@ -483,6 +491,40 @@
 						</div>
 					{/if}
 				</div>
+
+				<!-- Linked RS.ge Official Invoices / WayBills -->
+				{#if linkedRsDocs.length > 0}
+					<div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+						<div class="flex items-center justify-between text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
+							<span class="inline-flex items-center gap-1.5">
+								<ShieldCheck class="w-3.5 h-3.5" /> Linked RS.ge Official Document
+							</span>
+							<button
+								type="button"
+								onclick={() => goto('/tax')}
+								class="text-[10px] normal-case text-cyan-300 hover:underline cursor-pointer"
+							>
+								Open RS.ge →
+							</button>
+						</div>
+						{#each linkedRsDocs as doc}
+							<div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 text-xs space-y-0.5">
+								<div class="flex items-center justify-between gap-2">
+									<span class="font-bold text-white">
+										{doc.doc_kind === 'invoice' ? 'Invoice' : 'WayBill'} {doc.doc_number || `#${doc.rs_doc_id}`}
+									</span>
+									<span class="font-mono-num font-bold text-emerald-300">
+										{formatMoney(doc.amount_gel, 'GEL')}
+									</span>
+								</div>
+								<div class="text-[10px] text-slate-400">
+									{doc.counterparty_name || 'Counterparty'}
+									{doc.counterparty_tin ? ` (TIN ${doc.counterparty_tin})` : ''} · {doc.status_label || 'Synced'}
+								</div>
+							</div>
+						{/each}
+					</div>
+				{/if}
 
 				<!-- Receipt Vault Attachment -->
 				<div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">

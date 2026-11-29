@@ -12,6 +12,7 @@ from app.models.markets import (
 )
 from app.models.notifications import UserNotification
 from app.models.planning import Budget, FinancialGoal, NetWorthSnapshot, RecurringItem
+from app.models.rs_ge import RsGeConnection, RsGeDocumentLink
 from app.models.splits import SplitExpense
 from app.models.tax import TaxIncomeEntry, TaxSettings
 from app.models.user import AIUsageEvent, RefreshToken, User
@@ -45,4 +46,6 @@ __all__ = [
     "TaxSettings",
     "TaxIncomeEntry",
     "SplitExpense",
+    "RsGeConnection",
+    "RsGeDocumentLink",
 ]

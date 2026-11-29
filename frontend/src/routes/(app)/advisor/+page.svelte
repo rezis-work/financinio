@@ -444,6 +444,7 @@
 		if (agent === 'action_proposer') return 'Action Agent (HITL)';
 		if (agent === 'web_researcher') return 'Live Web Researcher';
 		if (agent === 'market_analyst') return 'AI Trader Bot & Quant';
+		if (agent === 'rs_ge_specialist') return 'RS.ge & 1% IE Tax Copilot';
 		return 'Luna Personal CFO';
 	}
 

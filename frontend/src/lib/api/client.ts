@@ -50,6 +50,12 @@ import type {
 	RecurringCadence,
 	RecurringItem,
 	RecurringOverview,
+	RsGeConnectionStatus,
+	RsGeDocumentItem,
+	RsGeInvoiceDetail,
+	RsGeOverviewResponse,
+	RsGeTinLookupResult,
+	RsGeWaybillDetail,
 	SendEmailDigestResult,
 	SplitExpenseItem,
 	SplitsOverviewResponse,
@@ -1074,5 +1080,95 @@ export const api = {
 	getExecutiveCfoReport: (month?: string) =>
 		request<ExecutiveCfoReportResponse>(
 			`/analytics/cfo-report${month ? `?month=${encodeURIComponent(month)}` : ''}`
-		)
+		),
+
+	// Georgia RS.ge Live Portal Integration
+	getRsStatus: () => request<RsGeConnectionStatus>('/rs-ge/status'),
+
+	connectRs: (payload: { su: string; sp: string; rs_user_id?: number }) =>
+		request<RsGeConnectionStatus>('/rs-ge/connect', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	disconnectRs: () =>
+		request<RsGeConnectionStatus>('/rs-ge/disconnect', { method: 'DELETE' }),
+
+	getRsOverview: (year?: number) =>
+		request<RsGeOverviewResponse>(`/rs-ge/overview${year ? `?year=${year}` : ''}`),
+
+	lookupRsTin: (tin: string) =>
+		request<RsGeTinLookupResult>(`/rs-ge/lookup-tin?tin=${encodeURIComponent(tin)}`),
+
+	syncRsDocuments: (days = 90) =>
+		request<{
+			synced_count: number;
+			newly_matched_count: number;
+			total_stored: number;
+			documents: RsGeDocumentItem[];
+		}>(`/rs-ge/sync-documents?days=${days}`, { method: 'POST' }),
+
+	listRsDocuments: (params: { doc_kind?: 'invoice' | 'waybill'; transaction_id?: string } = {}) => {
+		const qs = new URLSearchParams();
+		if (params.doc_kind) qs.set('doc_kind', params.doc_kind);
+		if (params.transaction_id) qs.set('transaction_id', params.transaction_id);
+		const q = qs.toString();
+		return request<{ items: RsGeDocumentItem[]; count: number }>(
+			`/rs-ge/documents${q ? `?${q}` : ''}`
+		);
+	},
+
+	inspectRsInvoice: (invId: number) =>
+		request<RsGeInvoiceDetail>(`/rs-ge/invoices/${invId}`),
+
+	draftRsInvoice: (payload: {
+		buyer_tin: string;
+		operation_date: string;
+		goods_name: string;
+		quantity?: number;
+		unit?: string;
+		full_amount_gel: number;
+		vat_mode?: 'non_taxable' | 'zero' | 'standard_18';
+		note?: string;
+	}) =>
+		request<{ ok: boolean; invoice_id: number; status: string; full_amount_gel: string }>(
+			'/rs-ge/invoices/draft',
+			{ method: 'POST', body: JSON.stringify(payload) }
+		),
+
+	confirmRsInvoice: (invId: number) =>
+		request<{ ok: boolean; invoice_id: number; action: string }>(
+			`/rs-ge/invoices/${invId}/confirm`,
+			{ method: 'POST' }
+		),
+
+	rejectRsInvoice: (invId: number, reason: string) =>
+		request<{ ok: boolean; invoice_id: number; action: string }>(
+			`/rs-ge/invoices/${invId}/reject`,
+			{ method: 'POST', body: JSON.stringify({ reason }) }
+		),
+
+	inspectRsWaybill: (waybillId: number) =>
+		request<RsGeWaybillDetail>(`/rs-ge/waybills/${waybillId}`),
+
+	confirmRsWaybill: (waybillId: number) =>
+		request<{ ok: boolean; waybill_id: number; action: string }>(
+			`/rs-ge/waybills/${waybillId}/confirm`,
+			{ method: 'POST' }
+		),
+
+	rejectRsWaybill: (waybillId: number) =>
+		request<{ ok: boolean; waybill_id: number; action: string }>(
+			`/rs-ge/waybills/${waybillId}/reject`,
+			{ method: 'POST' }
+		),
+
+	requestRsSms2fa: () =>
+		request<{ ok: boolean; tin: string }>('/rs-ge/sms/request', { method: 'POST' }),
+
+	verifyRsSms2fa: (sms_code: string) =>
+		request<{ ok: boolean; sms_2fa_activated: boolean }>('/rs-ge/sms/verify', {
+			method: 'POST',
+			body: JSON.stringify({ sms_code })
+		})
 };

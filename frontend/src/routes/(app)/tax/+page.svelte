@@ -4,6 +4,7 @@
 	import { api, ApiError } from '$lib/api/client';
 	import type { TaxIncomeEntryItem, TaxSummaryResponse } from '$lib/api/types';
 	import { formatMoney } from '$lib/utils/format';
+	import RsGeHubPanel from '$lib/components/tax/RsGeHubPanel.svelte';
 	import {
 		Landmark,
 		Plus,
@@ -16,8 +17,15 @@
 		CalendarClock,
 		Sparkles,
 		X,
-		Settings2
+		Settings2,
+		ShieldCheck,
+		Search
 	} from 'lucide-svelte';
+
+	let activeTab = $state<'ie' | 'rs_ge'>('ie');
+	let rsConnected = $state(false);
+	let rsPendingCount = $state(0);
+	let tinAutoFillBusy = $state(false);
 
 	let year = $state<number>(new Date().getFullYear());
 	let summary = $state<TaxSummaryResponse | null>(null);
@@ -188,8 +196,33 @@
 		return { gel, tax: (gel * pct) / 100 };
 	});
 
+	async function handleTinAutofillClient() {
+		const digits = clientName.replace(/\D/g, '');
+		if (digits.length < 6) return;
+		tinAutoFillBusy = true;
+		try {
+			const res = await api.lookupRsTin(digits);
+			if (res.found && res.name) {
+				clientName = res.name;
+			}
+		} catch {
+			// Ignore if RS.ge not connected
+		} finally {
+			tinAutoFillBusy = false;
+		}
+	}
+
 	onMount(() => {
 		loadTax(year);
+		api
+			.getRsStatus()
+			.then((st) => {
+				rsConnected = st.connected;
+				const snap = (st.cached_snapshot || {}) as Record<string, unknown>;
+				rsPendingCount =
+					Number(snap.pending_invoices_count || 0) + Number(snap.pending_waybills_count || 0);
+			})
+			.catch(() => {});
 	});
 </script>
 
@@ -265,7 +298,48 @@
 		</div>
 	</div>
 
-	{#if toast}
+	<!-- Primary Section Tabs: 1% IE Autopilot vs RS.ge Live Portal -->
+	<div class="flex flex-wrap items-center gap-2 border-b border-slate-800/80 pb-3">
+		<button
+			type="button"
+			onclick={() => (activeTab = 'ie')}
+			class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'ie'
+				? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
+		>
+			<Landmark class="w-3.5 h-3.5" />
+			1% IE Tax Autopilot
+		</button>
+		<button
+			type="button"
+			onclick={() => (activeTab = 'rs_ge')}
+			class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer {activeTab === 'rs_ge'
+				? 'bg-cyan-500/15 border border-cyan-500/40 text-cyan-200'
+				: 'bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white'}"
+		>
+			<ShieldCheck class="w-3.5 h-3.5 {rsConnected ? 'text-emerald-400' : 'text-slate-400'}" />
+			RS.ge Live Portal
+			{#if rsConnected}
+				<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-bold">LIVE</span>
+			{/if}
+			{#if rsPendingCount > 0}
+				<span class="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono-num">
+					{rsPendingCount}
+				</span>
+			{/if}
+		</button>
+	</div>
+
+	{#if activeTab === 'rs_ge'}
+		<RsGeHubPanel
+			{year}
+			onStatusChange={(connected, pending) => {
+				rsConnected = connected;
+				rsPendingCount = pending;
+			}}
+		/>
+	{:else}
+		{#if toast}
 		<div class="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between">
 			<span>{toast}</span>
 			<button type="button" onclick={() => (toast = null)} class="text-slate-400 hover:text-white cursor-pointer">✕</button>
@@ -496,6 +570,7 @@
 			</div>
 		</div>
 	{/if}
+	{/if}
 </div>
 
 <!-- Add Invoice Modal -->
@@ -519,10 +594,22 @@
 				</label>
 			</div>
 
-			<label class="block space-y-1 text-xs">
-				<span class="text-slate-400 font-medium">Client / Payer Name</span>
-				<input bind:value={clientName} required placeholder="e.g. Acme US Inc." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white outline-none" />
-			</label>
+			<div class="space-y-1 text-xs">
+				<span class="text-slate-400 font-medium">Client / Payer Name (or paste Georgian TIN)</span>
+				<div class="flex gap-2">
+					<input bind:value={clientName} required placeholder="e.g. Acme US Inc. or 204554815" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white outline-none" />
+					{#if rsConnected && clientName.replace(/\D/g, '').length >= 6}
+						<button
+							type="button"
+							disabled={tinAutoFillBusy}
+							onclick={handleTinAutofillClient}
+							class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-[11px] font-bold text-cyan-300 cursor-pointer"
+						>
+							<Search class="w-3 h-3" /> {tinAutoFillBusy ? '...' : 'TIN'}
+						</button>
+					{/if}
+				</div>
+			</div>
 
 			<div class="grid grid-cols-3 gap-2">
 				<label class="col-span-2 space-y-1 text-xs">

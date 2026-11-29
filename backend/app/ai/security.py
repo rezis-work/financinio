@@ -28,7 +28,18 @@ RiskLevel = Literal["safe", "suspicious", "blocked"]
 
 # Maximum numeric amount allowed in AI-proposed budgets/goals/voice entries
 MAX_SAFE_MONETARY_AMOUNT = 10_000_000.0
-ALLOWED_ACTION_TYPES = frozenset({"create_budget", "create_goal", "create_rule"})
+ALLOWED_ACTION_TYPES = frozenset(
+    {
+        "create_budget",
+        "create_goal",
+        "create_rule",
+        "rs_confirm_invoice",
+        "rs_reject_invoice",
+        "rs_confirm_waybill",
+        "rs_reject_waybill",
+        "rs_draft_invoice",
+    }
+)
 ALLOWED_GOAL_TYPES = frozenset(
     {"emergency_fund", "savings", "debt_payoff", "investment", "purchase", "retirement"}
 )
@@ -491,6 +502,50 @@ def validate_proposed_action(raw_action: dict[str, Any]) -> dict[str, Any]:
         cleaned["match_pattern"] = pattern
         override = sanitize_untrusted_field(raw_action.get("merchant_override"), max_chars=120)
         cleaned["merchant_override"] = override or None
+    elif action_type in ("rs_confirm_invoice", "rs_reject_invoice"):
+        try:
+            inv_id = int(raw_action.get("inv_id") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid RS.ge invoice ID.") from exc
+        if inv_id <= 0:
+            raise ValueError("RS.ge invoice ID must be a positive integer.")
+        cleaned["inv_id"] = inv_id
+        if action_type == "rs_reject_invoice":
+            reason = sanitize_untrusted_field(raw_action.get("reason"), max_chars=240)
+            cleaned["reason"] = reason or "Rejected via Luna HITL"
+    elif action_type in ("rs_confirm_waybill", "rs_reject_waybill"):
+        try:
+            wb_id = int(raw_action.get("waybill_id") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid RS.ge waybill ID.") from exc
+        if wb_id <= 0:
+            raise ValueError("RS.ge waybill ID must be a positive integer.")
+        cleaned["waybill_id"] = wb_id
+    elif action_type == "rs_draft_invoice":
+        buyer_tin = re.sub(r"\D", "", str(raw_action.get("buyer_tin") or ""))
+        if len(buyer_tin) < 6 or len(buyer_tin) > 15:
+            raise ValueError("Valid Georgian buyer TIN (9-11 digits) is required to draft an RS.ge invoice.")
+        amt = _safe_pos_float(
+            raw_action.get("full_amount_gel") or raw_action.get("amount"),
+            field_name="full_amount_gel",
+        )
+        if amt is None:
+            raise ValueError("Positive GEL amount is required to draft an RS.ge invoice.")
+        cleaned["buyer_tin"] = buyer_tin
+        cleaned["full_amount_gel"] = amt
+        cleaned["goods_name"] = (
+            sanitize_untrusted_field(raw_action.get("goods_name"), max_chars=180)
+            or "Consulting Services"
+        )
+        cleaned["unit"] = sanitize_untrusted_field(raw_action.get("unit"), max_chars=40) or "service"
+        cleaned["vat_mode"] = (
+            str(raw_action.get("vat_mode") or "non_taxable")
+            if str(raw_action.get("vat_mode") or "non_taxable") in ("non_taxable", "zero", "standard_18")
+            else "non_taxable"
+        )
+        cleaned["note"] = sanitize_untrusted_field(raw_action.get("note"), max_chars=240)
+        op_date = sanitize_untrusted_field(raw_action.get("operation_date"), max_chars=24)
+        cleaned["operation_date"] = op_date or None
 
     return cleaned
 

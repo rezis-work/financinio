@@ -18,6 +18,7 @@ from app.models.ingestion import UploadedDocument
 from app.models.markets import MarketWatchlistItem
 from app.models.notifications import UserNotification
 from app.models.planning import RecurringItem
+from app.models.rs_ge import RsGeConnection
 from app.models.tax import TaxIncomeEntry
 from app.models.user import User
 from app.services.email_service import _esc, _wrap_email_shell, send_via_resend
@@ -341,6 +342,54 @@ async def evaluate_user_alerts(
             action_url="/tax",
             data={"period": f"{prev_y:04d}-{prev_m:02d}", "tax_due_gel": f"{due_tax_gel:.2f}"},
         )
+
+    # 7 & 8. Live RS.ge Tax Balance / Penalty Radar & Pending Invoices/Waybills Inbox
+    rs_conn = await db.scalar(
+        select(RsGeConnection).where(
+            RsGeConnection.user_id == user.id,
+            RsGeConnection.is_connected.is_(True),
+        )
+    )
+    if rs_conn is not None and isinstance(rs_conn.cached_snapshot, dict):
+        snap = rs_conn.cached_snapshot
+        unpaid_rs = Decimal(str(snap.get("unpaid_tax_gel") or "0"))
+        penalties_rs = Decimal(str(snap.get("penalties_gel") or "0"))
+        if unpaid_rs > 0 or penalties_rs > 0:
+            total_due = (unpaid_rs + penalties_rs).quantize(Decimal("0.01"))
+            _queue(
+                dedupe_key=f"rs_ge_debt:{day_tag}:{total_due}",
+                kind="anomaly",
+                severity="alert",
+                title=f"RS.ge Unpaid Tax / Penalty Alert (₾{total_due:.2f})",
+                body=(
+                    f"RS.ge Comparison Act shows ₾{unpaid_rs:.2f} unpaid tax balance and "
+                    f"₾{penalties_rs:.2f} in accrued penalties/markups. Review immediately to avoid bank collection."
+                ),
+                action_url="/tax",
+                data={
+                    "unpaid_tax_gel": f"{unpaid_rs:.2f}",
+                    "penalties_gel": f"{penalties_rs:.2f}",
+                    "notify_email": True,
+                },
+            )
+        pending_inv = int(snap.get("pending_invoices_count") or 0)
+        pending_wb = int(snap.get("pending_waybills_count") or 0)
+        if pending_inv > 0 or pending_wb > 0:
+            parts = []
+            if pending_inv > 0:
+                parts.append(f"{pending_inv} invoice{'s' if pending_inv != 1 else ''}")
+            if pending_wb > 0:
+                parts.append(f"{pending_wb} waybill{'s' if pending_wb != 1 else ''}")
+            summary_str = " & ".join(parts)
+            _queue(
+                dedupe_key=f"rs_ge_pending:{day_tag}:{pending_inv}:{pending_wb}",
+                kind="bill_due",
+                severity="warning",
+                title=f"RS.ge Action Needed: {summary_str} awaiting confirmation",
+                body=f"You have {summary_str} on RS.ge waiting for your review, confirmation, or rejection.",
+                action_url="/tax",
+                data={"pending_invoices": pending_inv, "pending_waybills": pending_wb},
+            )
 
     if created:
         await db.commit()

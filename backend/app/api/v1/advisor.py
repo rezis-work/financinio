@@ -59,6 +59,7 @@ NODE_STATUS_LABELS: dict[str, str] = {
     "action_proposer": "Preparing action proposal for your approval...",
     "web_researcher": "Searching the live web & matching against your budget...",
     "market_analyst": "Luna Trader Bot is fetching live quotes & running quant signals...",
+    "rs_ge_specialist": "Querying your live RS.ge Tax Portal & Georgian 1% IE compliance...",
     "general": "Luna is analyzing...",
 }
 

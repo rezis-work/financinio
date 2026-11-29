@@ -3,7 +3,7 @@
 	import { api } from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { currencyStore } from '$lib/stores/currency.svelte';
-	import type { Account, Transaction, VaultDocument } from '$lib/api/types';
+	import type { Account, RsGeTinLookupResult, Transaction, VaultDocument } from '$lib/api/types';
 	import { formatMoney } from '$lib/utils/format';
 	import {
 		Search,
@@ -26,7 +26,8 @@
 		BarChart3,
 		Copy,
 		Check,
-		FileText
+		FileText,
+		Building2
 	} from 'lucide-svelte';
 
 	let {
@@ -45,6 +46,9 @@
 	let loggingQuick = $state(false);
 	let quickResultMsg = $state<string | null>(null);
 	let copiedFx = $state(false);
+	let tinLookupResult = $state<RsGeTinLookupResult | null>(null);
+	let tinLookupLoading = $state(false);
+	let tinLookupError = $state<string | null>(null);
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const NAV_PAGES = [
@@ -78,6 +82,8 @@
 			quickResultMsg = null;
 			matchedTxs = [];
 			matchedDocs = [];
+			tinLookupResult = null;
+			tinLookupError = null;
 			currencyStore.loadRates(auth.user?.base_currency || 'GEL');
 			if (allAccounts.length === 0) {
 				api.listAccounts().then((a) => (allAccounts = a)).catch(() => {});
@@ -124,6 +130,12 @@
 		};
 	});
 
+	// 3. Georgian TIN lookup detector: e.g. "204554815" or "tin 204554815"
+	let detectedTin = $derived.by(() => {
+		const m = query.trim().match(/^(?:tin\s*[:#]?\s*)?(\d{9,11})$/i);
+		return m ? m[1] : null;
+	});
+
 	let filteredPages = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		if (!q) return NAV_PAGES.slice(0, 8);
@@ -136,6 +148,25 @@
 		if (debounceTimer) clearTimeout(debounceTimer);
 		const q = query.trim();
 		quickResultMsg = null;
+		tinLookupResult = null;
+		tinLookupError = null;
+		if (detectedTin) {
+			matchedTxs = [];
+			matchedAccounts = [];
+			matchedDocs = [];
+			const tinToFetch = detectedTin;
+			debounceTimer = setTimeout(async () => {
+				tinLookupLoading = true;
+				try {
+					tinLookupResult = await api.lookupRsTin(tinToFetch);
+				} catch {
+					tinLookupError = 'Connect RS.ge in Tax → RS.ge Live Portal to enable live TIN lookups.';
+				} finally {
+					tinLookupLoading = false;
+				}
+			}, 260);
+			return;
+		}
 		if (q.length < 2 || fxCalc || quickLogParsed) {
 			matchedTxs = [];
 			matchedAccounts = [];
@@ -241,7 +272,7 @@
 							else if (query.trim().length > 2) askLunaNow();
 						}
 					}}
-					placeholder='Jump to page, search ledger, "500 usd to gel", "+18 gel coffee", or ask Luna...'
+					placeholder='Jump to page, search ledger, "500 usd to gel", "+18 gel coffee", Georgian TIN, or ask Luna...'
 					class="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 outline-none"
 				/>
 				<kbd class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono-num text-slate-400">
@@ -264,6 +295,56 @@
 			{/if}
 
 			<div class="flex-1 overflow-y-auto p-3 space-y-3">
+				<!-- Instant Georgian RS.ge TIN Lookup -->
+				{#if detectedTin}
+					<div class="p-4 rounded-xl bg-gradient-to-r from-cyan-500/15 to-slate-900 border border-cyan-500/35 space-y-2">
+						<div class="flex items-center justify-between gap-2">
+							<div class="flex items-center gap-2 text-xs font-bold text-cyan-300">
+								<Building2 class="w-4 h-4" />
+								RS.ge Georgian TIN Lookup · <span class="font-mono-num">{detectedTin}</span>
+							</div>
+							{#if tinLookupResult?.is_vat_payer === true}
+								<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">VAT Payer</span>
+							{:else if tinLookupResult?.is_vat_payer === false}
+								<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">Non-VAT</span>
+							{/if}
+						</div>
+						{#if tinLookupLoading}
+							<div class="text-xs text-slate-400">Querying RS.ge TaxPayer registry...</div>
+						{:else if tinLookupResult?.found}
+							<div class="text-sm font-bold text-white">{tinLookupResult.name}</div>
+							<div class="text-[11px] text-slate-400">
+								{[tinLookupResult.legal_form, tinLookupResult.status, tinLookupResult.address].filter(Boolean).join(' · ')}
+							</div>
+							<div class="flex items-center gap-2 pt-1">
+								<button
+									type="button"
+									onclick={() => jump('/tax')}
+									class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-[11px] font-semibold text-emerald-200 cursor-pointer"
+								>
+									Open RS.ge Portal →
+								</button>
+								<button
+									type="button"
+									onclick={askLunaNow}
+									class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer"
+								>
+									Ask Luna
+								</button>
+							</div>
+						{:else if tinLookupError}
+							<div class="flex items-center justify-between gap-2 text-xs text-amber-200">
+								<span>{tinLookupError}</span>
+								<button type="button" onclick={() => jump('/tax')} class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-[11px] font-bold text-amber-200 cursor-pointer">
+									Connect →
+								</button>
+							</div>
+						{:else if tinLookupResult}
+							<div class="text-xs text-slate-400">No RS.ge taxpayer record found for TIN {detectedTin}.</div>
+						{/if}
+					</div>
+				{/if}
+
 				<!-- Instant FX Calculator Result -->
 				{#if fxCalc}
 					<div class="p-4 rounded-xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 border border-cyan-500/35 flex items-center justify-between gap-3">
