@@ -5,6 +5,7 @@ from app.api.v1 import (
     accounts,
     admin,
     advisor,
+    analytics,
     auth,
     budgets,
     categories,
@@ -16,6 +17,8 @@ from app.api.v1 import (
     news,
     notifications,
     recurring,
+    splits,
+    tax,
     transactions,
     vault,
     voice,
@@ -27,8 +30,11 @@ api_router.include_router(auth.router)
 api_router.include_router(accounts.router)
 api_router.include_router(categories.router)
 api_router.include_router(transactions.router)
+api_router.include_router(splits.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(analytics.router)
 api_router.include_router(fx.router)
+api_router.include_router(tax.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(vault.router)
 api_router.include_router(budgets.router)

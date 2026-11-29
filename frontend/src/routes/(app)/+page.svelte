@@ -13,7 +13,8 @@
 		FinancialGoal,
 		FinancialHealthProfile,
 		ProactiveInsight,
-		RecurringOverview
+		RecurringOverview,
+		TaxSummaryResponse
 	} from '$lib/api/types';
 	import { formatDate, formatMoney } from '$lib/utils/format';
 	import CashFlowChart from '$lib/components/dashboard/CashFlowChart.svelte';
@@ -58,6 +59,7 @@
 	let accountsMap = $state<Map<string, Account>>(new Map());
 	let insights = $state<ProactiveInsight[]>([]);
 	let cfForecast = $state<CashFlowCalendarResponse | null>(null);
+	let taxSummary = $state<TaxSummaryResponse | null>(null);
 
 	let months = $state<number>(6);
 	let switchingMonths = $state(false);
@@ -91,7 +93,7 @@
 		if (!silent) loading = true;
 		error = null;
 		try {
-			const [sum, cats, accs, ins, hlth, bud, rec, gls, cf] = await Promise.all([
+			const [sum, cats, accs, ins, hlth, bud, rec, gls, cf, txSum] = await Promise.all([
 				api.dashboardSummary(selectedMonths),
 				api.listCategories(),
 				api.listAccounts(),
@@ -100,7 +102,8 @@
 				api.getBudgets().catch(() => null),
 				api.getRecurring().catch(() => null),
 				api.listGoals().catch(() => [] as FinancialGoal[]),
-				api.getCashflowCalendar(14).catch(() => null)
+				api.getCashflowCalendar(14).catch(() => null),
+				api.getTaxSummary().catch(() => null)
 			]);
 			summary = sum;
 			categories = cats;
@@ -113,6 +116,7 @@
 			recurring = rec;
 			goals = gls;
 			cfForecast = cf;
+			taxSummary = txSum;
 			currencyStore.init();
 			currencyStore.loadRates(sum.base_currency || auth.user?.base_currency || 'GEL');
 		} catch (e) {
@@ -410,6 +414,47 @@
 			</a>
 		{/if}
 	</div>
+
+	<!-- GEORGIAN 1% IE TAX RESERVE + ANALYTICS SHORTCUT STRIP -->
+	{#if taxSummary}
+		<div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+			<a
+				href="/tax"
+				class="md:col-span-8 card-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-emerald-500/40 transition"
+			>
+				<div class="flex items-center gap-3 min-w-0">
+					<div class="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+						<Landmark class="w-4 h-4" />
+					</div>
+					<div class="min-w-0 text-xs">
+						<div class="font-semibold text-white flex items-center gap-2">
+							<span>1% IE Tax Autopilot ({taxSummary.year})</span>
+							<span class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-slate-900 text-emerald-300">
+								{taxSummary.threshold_pct}% of 500k ₾ cap
+							</span>
+						</div>
+						<div class="text-slate-400 truncate mt-0.5">
+							YTD <span class="font-mono-num text-slate-200">{privacyMode ? '••••' : formatMoney(taxSummary.ytd_gel_turnover, 'GEL')}</span>
+							· Tax Reserve <span class="font-mono-num text-amber-300 font-semibold">{privacyMode ? '•••' : formatMoney(taxSummary.unpaid_tax_reserve_gel, 'GEL')}</span>
+							· RS.ge Due {taxSummary.next_filing_deadline} ({taxSummary.days_until_filing}d)
+						</div>
+					</div>
+				</div>
+				<span class="text-[11px] font-semibold text-emerald-300 shrink-0">Tax & RS.ge →</span>
+			</a>
+
+			<a
+				href="/analytics"
+				class="md:col-span-4 card-surface rounded-2xl px-4 py-3 flex items-center justify-between gap-3 hover:border-cyan-500/40 transition"
+			>
+				<div class="text-xs min-w-0">
+					<div class="font-semibold text-white">Heatmap & CFO PDF</div>
+					<div class="text-slate-400 truncate mt-0.5">365d streaks & Merchant Intel</div>
+				</div>
+				<span class="text-[11px] font-semibold text-cyan-300 shrink-0">Open →</span>
+			</a>
+		</div>
+	{/if}
 
 	{#if loading}
 		<!-- Polished Skeleton Layout -->

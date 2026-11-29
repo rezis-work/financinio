@@ -968,3 +968,180 @@ export interface NotificationFeedResponse {
 	preferences: NotificationPreferences;
 	items: UserNotificationItem[];
 }
+
+// --- Tax & Georgian 1% IE Autopilot ---
+
+export interface TaxSettingsData {
+	regime: string;
+	tax_rate_pct: string;
+	annual_threshold_gel: string;
+	taxpayer_id: string | null;
+	auto_tag_inflows: boolean;
+}
+
+export interface TaxMonthlyRow {
+	month: string;
+	label: string;
+	entries_count: number;
+	gel_turnover: string;
+	tax_due_gel: string;
+	undeclared_count: number;
+	filing_due_date: string;
+	is_fully_declared: boolean;
+}
+
+export interface TaxIncomeEntryItem {
+	id: string;
+	transaction_id: string | null;
+	received_date: string;
+	client_name: string;
+	invoice_ref: string | null;
+	amount: string;
+	currency: string;
+	nbg_rate: string;
+	gel_amount: string;
+	tax_rate_pct: string;
+	tax_due_gel: string;
+	is_declared: boolean;
+	notes: string | null;
+}
+
+export interface TaxSummaryResponse {
+	year: number;
+	settings: TaxSettingsData;
+	ytd_gel_turnover: string;
+	annual_threshold_gel: string;
+	threshold_pct: number;
+	threshold_warning: boolean;
+	remaining_until_cap_gel: string;
+	ytd_tax_gel: string;
+	unpaid_tax_reserve_gel: string;
+	current_month_gel: string;
+	current_month_tax_gel: string;
+	next_filing_deadline: string;
+	days_until_filing: number;
+	filing_period_label: string;
+	monthly_breakdown: TaxMonthlyRow[];
+	entries: TaxIncomeEntryItem[];
+}
+
+// --- Split Bills & Who Owes Me? IOU Tracker ---
+
+export interface SplitExpenseItem {
+	id: string;
+	transaction_id: string | null;
+	title: string;
+	counterparty: string;
+	direction: 'owed_to_me' | 'i_owe';
+	total_amount: string;
+	share_amount: string;
+	settled_amount: string;
+	remaining_amount: string;
+	currency: string;
+	occurred_at: string;
+	status: 'open' | 'partial' | 'settled';
+	settled_at: string | null;
+	notes: string | null;
+}
+
+export interface SplitsOverviewResponse {
+	base_currency: string;
+	total_owed_to_me: string;
+	total_i_owe: string;
+	net_balance: string;
+	open_count: number;
+	by_person: Array<{
+		counterparty: string;
+		net_base: string;
+		direction: 'owes_you' | 'you_owe';
+		open_items: number;
+	}>;
+	items: SplitExpenseItem[];
+}
+
+// --- 365-Day Spending Heatmap, Merchant Intelligence & CFO Report ---
+
+export interface HeatmapDayPoint {
+	date: string;
+	weekday: number;
+	amount: string;
+	count: number;
+	level: 0 | 1 | 2 | 3 | 4;
+}
+
+export interface WeekdaySpendRow {
+	weekday: string;
+	total: string;
+	avg_per_day: string;
+	share_pct: number;
+	is_weekend: boolean;
+}
+
+export interface MerchantIntelItem {
+	merchant: string;
+	category: string;
+	order_count: number;
+	total_spent: string;
+	avg_ticket: string;
+	last_visit: string;
+	qoq_change_pct: number | null;
+	share_pct: number;
+}
+
+export interface AnalyticsOverviewResponse {
+	base_currency: string;
+	days: number;
+	total_spent: string;
+	avg_daily_spend: string;
+	total_transactions: number;
+	total_no_spend_days: number;
+	longest_no_spend_streak: number;
+	current_no_spend_streak: number;
+	peak_day: { date: string; amount: string } | null;
+	weekend_premium_pct: number;
+	weekday_breakdown: WeekdaySpendRow[];
+	heatmap: HeatmapDayPoint[];
+	merchants: MerchantIntelItem[];
+}
+
+export interface ExecutiveCfoReportResponse {
+	generated_at: string;
+	period: string;
+	period_label: string;
+	user: { full_name: string; email: string; base_currency: string };
+	cash_flow: {
+		income: string;
+		expenses: string;
+		net: string;
+		savings_rate_pct: number;
+		transaction_count: number;
+	};
+	net_worth: { assets: string; liabilities: string; net_worth: string };
+	health_score: {
+		overall: number;
+		grade: string;
+		top_priority: string;
+		pillars?: Array<{ name: string; score: number; max: number }>;
+	};
+	cash_flow_ratios: {
+		savings_rate_pct: number;
+		emergency_runway_months: number;
+		avg_monthly_surplus: string;
+		safe_to_spend_remaining_this_month: string;
+	};
+	top_categories: Array<{ name: string; amount: string; share_pct: number }>;
+	top_merchants: Array<{ merchant: string; amount: string }>;
+	budgets_summary: {
+		total_budgeted: string;
+		total_spent: string;
+		over_budget_count: number;
+	};
+	recurring_monthly_burn: string;
+	goals: Array<{ name: string; current: string; target: string; progress_pct: number }>;
+	tax_ie: {
+		ytd_gel_turnover: string;
+		ytd_tax_gel: string;
+		threshold_pct: number;
+		unpaid_tax_reserve_gel: string;
+	};
+}

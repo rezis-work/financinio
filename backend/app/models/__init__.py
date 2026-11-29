@@ -12,6 +12,8 @@ from app.models.markets import (
 )
 from app.models.notifications import UserNotification
 from app.models.planning import Budget, FinancialGoal, NetWorthSnapshot, RecurringItem
+from app.models.splits import SplitExpense
+from app.models.tax import TaxIncomeEntry, TaxSettings
 from app.models.user import AIUsageEvent, RefreshToken, User
 
 __all__ = [
@@ -40,4 +42,7 @@ __all__ = [
     "PaperTrade",
     "PortfolioHolding",
     "UserNotification",
+    "TaxSettings",
+    "TaxIncomeEntry",
+    "SplitExpense",
 ]

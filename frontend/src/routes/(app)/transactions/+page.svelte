@@ -6,6 +6,7 @@
 	import type { Account, Category, Transaction } from '$lib/api/types';
 	import { formatDate, formatMoney } from '$lib/utils/format';
 	import TransactionDetailDrawer from '$lib/components/transactions/TransactionDetailDrawer.svelte';
+	import SplitsIouPanel from '$lib/components/transactions/SplitsIouPanel.svelte';
 	import {
 		Plus,
 		Search,
@@ -47,6 +48,7 @@
 	let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 	// Display & Privacy
+	let activeTab = $state<'ledger' | 'splits'>('ledger');
 	let privacyMode = $state(false);
 	let viewMode = $state<'grouped' | 'table'>('grouped');
 
@@ -526,6 +528,27 @@
 		</div>
 
 		<div class="flex flex-wrap items-center gap-2">
+			<div class="inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+				<button
+					type="button"
+					onclick={() => (activeTab = 'ledger')}
+					class="px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer {activeTab === 'ledger'
+						? 'bg-emerald-500/20 text-emerald-300'
+						: 'text-slate-400 hover:text-white'}"
+				>
+					Ledger
+				</button>
+				<button
+					type="button"
+					onclick={() => (activeTab = 'splits')}
+					class="px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer {activeTab === 'splits'
+						? 'bg-cyan-500/20 text-cyan-300'
+						: 'text-slate-400 hover:text-white'}"
+				>
+					Splits & IOUs
+				</button>
+			</div>
+
 			<button
 				type="button"
 				onclick={togglePrivacy}
@@ -565,6 +588,9 @@
 	</div>
 
 	<!-- Floating Toast Notification -->
+	{#if activeTab === 'splits'}
+		<SplitsIouPanel {accounts} {privacyMode} onSettled={() => loadFiltered()} />
+	{:else}
 	{#if toastMsg}
 		<div class="p-3 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-emerald-200 text-xs flex items-center justify-between gap-3">
 			<span class="flex items-center gap-2">
@@ -1106,6 +1132,7 @@
 				</button>
 			</div>
 		</div>
+	{/if}
 	{/if}
 </div>
 

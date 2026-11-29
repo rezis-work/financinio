@@ -18,6 +18,7 @@ from app.models.ingestion import UploadedDocument
 from app.models.markets import MarketWatchlistItem
 from app.models.notifications import UserNotification
 from app.models.planning import RecurringItem
+from app.models.tax import TaxIncomeEntry
 from app.models.user import User
 from app.services.email_service import _esc, _wrap_email_shell, send_via_resend
 from app.services.market_data_service import fetch_multiple_charts
@@ -309,6 +310,37 @@ async def evaluate_user_alerts(
                     action_url="/transactions",
                     data={"merchant": m_clean, "amount": f"{amt:.2f}"},
                 )
+
+    # 6. Georgian 1% IE Monthly RS.ge Filing Reminder (undeclared entries for prior month before 15th)
+    prev_m = 12 if today.month == 1 else today.month - 1
+    prev_y = today.year - 1 if today.month == 1 else today.year
+    prev_start = date(prev_y, prev_m, 1)
+    prev_end = date(today.year, today.month, 1) - timedelta(days=1)
+    undeclared_tax = (
+        await db.scalars(
+            select(TaxIncomeEntry).where(
+                TaxIncomeEntry.user_id == user.id,
+                TaxIncomeEntry.is_declared.is_(False),
+                TaxIncomeEntry.received_date >= prev_start,
+                TaxIncomeEntry.received_date <= prev_end,
+            )
+        )
+    ).all()
+    if undeclared_tax and today.day <= 15:
+        due_tax_gel = sum((e.tax_due_gel for e in undeclared_tax), Decimal("0.00"))
+        days_left = 15 - today.day
+        _queue(
+            dedupe_key=f"tax_ie_due:{prev_y:04d}-{prev_m:02d}",
+            kind="bill_due",
+            severity="alert" if days_left <= 3 else "warning",
+            title=f"RS.ge 1% IE Tax Filing Due in {days_left}d (₾{due_tax_gel:.2f})",
+            body=(
+                f"You have {len(undeclared_tax)} undeclared IE income receipt(s) for "
+                f"{prev_start.strftime('%B %Y')} totaling ₾{due_tax_gel:.2f} in 1% tax due by the 15th."
+            ),
+            action_url="/tax",
+            data={"period": f"{prev_y:04d}-{prev_m:02d}", "tax_due_gel": f"{due_tax_gel:.2f}"},
+        )
 
     if created:
         await db.commit()

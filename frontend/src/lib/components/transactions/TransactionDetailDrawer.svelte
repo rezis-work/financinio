@@ -18,7 +18,8 @@
 		CheckCircle2,
 		Paperclip,
 		Eye,
-		UploadCloud
+		UploadCloud,
+		Users
 	} from 'lucide-svelte';
 
 	let {
@@ -58,9 +59,16 @@
 	let receiptDocId = $state<string | null>(null);
 	let receiptPreviewUrl = $state<string | null>(null);
 	let receiptPreviewMime = $state('');
+	let splitOpen = $state(false);
+	let splitNamesRaw = $state('');
+	let splitting = $state(false);
+	let splitCreatedMsg = $state<string | null>(null);
 
 	$effect(() => {
 		if (transaction) {
+			splitOpen = false;
+			splitNamesRaw = '';
+			splitCreatedMsg = null;
 			receiptDocId = transaction.source_document_id;
 			if (receiptPreviewUrl) {
 				URL.revokeObjectURL(receiptPreviewUrl);
@@ -180,6 +188,35 @@
 			receiptPreviewUrl = URL.createObjectURL(blob);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Could not preview receipt';
+		}
+	}
+	async function handleQuickSplit() {
+		if (!transaction || !splitNamesRaw.trim()) return;
+		const names = splitNamesRaw
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		if (names.length === 0) return;
+		splitting = true;
+		error = null;
+		try {
+			await api.createSplit({
+				transaction_id: transaction.id,
+				title: transaction.merchant_clean,
+				total_amount: transaction.amount,
+				currency: transaction.currency,
+				direction: 'owed_to_me',
+				occurred_at: transaction.occurred_at,
+				include_self_in_equal_split: true,
+				participants: names.map((counterparty) => ({ counterparty }))
+			});
+			splitCreatedMsg = `Split equally with ${names.join(', ')} (${names.length + 1} ways)!`;
+			splitNamesRaw = '';
+			splitOpen = false;
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Could not create split';
+		} finally {
+			splitting = false;
 		}
 	}
 </script>
@@ -410,6 +447,42 @@
 					</div>
 					<input type="checkbox" bind:checked={isTransfer} class="rounded border-slate-700" />
 				</label>
+
+				<!-- 1-Click Split Bill / IOU -->
+				<div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+					<div class="flex items-center justify-between text-[11px] font-semibold text-slate-300 uppercase tracking-wider">
+						<span class="inline-flex items-center gap-1.5">
+							<Users class="w-3.5 h-3.5 text-emerald-400" /> Split Bill / Who Owes Me?
+						</span>
+						<button
+							type="button"
+							onclick={() => (splitOpen = !splitOpen)}
+							class="text-emerald-300 hover:text-emerald-200 normal-case font-semibold cursor-pointer"
+						>
+							{splitOpen ? 'Hide' : 'Split'}
+						</button>
+					</div>
+					{#if splitCreatedMsg}
+						<div class="text-xs text-emerald-300 font-medium">{splitCreatedMsg}</div>
+					{/if}
+					{#if splitOpen}
+						<div class="flex items-center gap-2">
+							<input
+								bind:value={splitNamesRaw}
+								placeholder="Friends (comma-separated, e.g. Giorgi, Nino)"
+								class="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white outline-none focus:border-emerald-500"
+							/>
+							<button
+								type="button"
+								disabled={splitting || !splitNamesRaw.trim()}
+								onclick={handleQuickSplit}
+								class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold disabled:opacity-50 cursor-pointer"
+							>
+								{splitting ? '...' : 'Split'}
+							</button>
+						</div>
+					{/if}
+				</div>
 
 				<!-- Receipt Vault Attachment -->
 				<div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">

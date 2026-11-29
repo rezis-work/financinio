@@ -6,6 +6,7 @@ import type {
 	AdminOverview,
 	AdminUserSummary,
 	AIUsageEvent,
+	AnalyticsOverviewResponse,
 	AuditLog,
 	AuthTokenResponse,
 	BudgetOverview,
@@ -24,6 +25,7 @@ import type {
 	EmailDigestPreview,
 	EmailDigestType,
 	EmailPreferences,
+	ExecutiveCfoReportResponse,
 	FinancialGoal,
 	FinancialHealthProfile,
 	FxRatesTable,
@@ -49,8 +51,13 @@ import type {
 	RecurringItem,
 	RecurringOverview,
 	SendEmailDigestResult,
+	SplitExpenseItem,
+	SplitsOverviewResponse,
 	SymbolSearchHit,
 	SystemStatus,
+	TaxIncomeEntryItem,
+	TaxSettingsData,
+	TaxSummaryResponse,
 	Transaction,
 	TransactionListResponse,
 	User,
@@ -258,6 +265,7 @@ export const api = {
 		account_id: string;
 		category_id?: string | null;
 		amount: string;
+		currency?: string;
 		direction: 'inflow' | 'outflow';
 		occurred_at: string;
 		merchant: string;
@@ -949,5 +957,122 @@ export const api = {
 		request<NotificationPreferences>('/notifications/preferences', {
 			method: 'PATCH',
 			body: JSON.stringify(payload)
-		})
+		}),
+
+	// Tax & Georgian 1% IE Autopilot
+	getTaxSummary: (year?: number) =>
+		request<TaxSummaryResponse>(`/tax/summary${year ? `?year=${year}` : ''}`),
+
+	previewTaxNbgRate: (currency: string, paymentDate: string) =>
+		request<{ currency: string; payment_date: string; nbg_rate: string; source: string }>(
+			`/tax/nbg-rate?currency=${encodeURIComponent(currency)}&payment_date=${encodeURIComponent(paymentDate)}`
+		),
+
+	updateTaxSettings: (payload: Partial<TaxSettingsData>) =>
+		request<TaxSettingsData>('/tax/settings', {
+			method: 'PATCH',
+			body: JSON.stringify(payload)
+		}),
+
+	createTaxEntry: (payload: {
+		received_date: string;
+		client_name: string;
+		invoice_ref?: string | null;
+		amount: string;
+		currency: string;
+		nbg_rate_override?: string | null;
+		is_declared?: boolean;
+		notes?: string | null;
+	}) =>
+		request<TaxIncomeEntryItem>('/tax/entries', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	syncTaxInflows: (year?: number) =>
+		request<{ year: number; imported_count: number; scanned_inflows: number }>(
+			`/tax/sync-inflows${year ? `?year=${year}` : ''}`,
+			{ method: 'POST' }
+		),
+
+	updateTaxEntry: (
+		id: string,
+		payload: Partial<{
+			received_date: string;
+			client_name: string;
+			invoice_ref: string | null;
+			amount: string;
+			currency: string;
+			is_declared: boolean;
+			notes: string | null;
+		}>
+	) =>
+		request<TaxIncomeEntryItem>(`/tax/entries/${id}`, {
+			method: 'PATCH',
+			body: JSON.stringify(payload)
+		}),
+
+	deleteTaxEntry: (id: string) =>
+		request<void>(`/tax/entries/${id}`, { method: 'DELETE' }),
+
+	downloadTaxRsCsv: async (year?: number, month?: number): Promise<Blob> => {
+		const qs = new URLSearchParams();
+		if (year) qs.set('year', String(year));
+		if (month) qs.set('month', String(month));
+		const q = qs.toString();
+		let token = getStoredAccessToken();
+		const doFetch = (authTok: string | null) =>
+			fetch(`${API_BASE}/tax/export/rs-csv${q ? `?${q}` : ''}`, {
+				headers: authTok ? { Authorization: `Bearer ${authTok}` } : {},
+				credentials: 'include'
+			});
+		let res = await doFetch(token);
+		if (res.status === 401) {
+			token = await tryRefreshToken();
+			if (token) res = await doFetch(token);
+		}
+		if (!res.ok) throw new ApiError(res.status, 'RS.ge CSV export failed');
+		return res.blob();
+	},
+
+	// Split Bills & Who Owes Me? IOU Tracker
+	listSplits: (statusFilter: 'all' | 'open' | 'settled' = 'all') =>
+		request<SplitsOverviewResponse>(`/splits?status_filter=${statusFilter}`),
+
+	createSplit: (payload: {
+		transaction_id?: string | null;
+		title: string;
+		total_amount: string;
+		currency: string;
+		direction: 'owed_to_me' | 'i_owe';
+		occurred_at?: string;
+		include_self_in_equal_split?: boolean;
+		participants: Array<{ counterparty: string; share_amount?: string | null }>;
+		notes?: string | null;
+	}) =>
+		request<{ created_count: number; items: SplitExpenseItem[] }>('/splits', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	settleSplit: (
+		splitId: string,
+		payload: { amount?: string | null; record_reimbursement_account_id?: string | null } = {}
+	) =>
+		request<{ item: SplitExpenseItem; reimbursement_transaction_id: string | null }>(
+			`/splits/${splitId}/settle`,
+			{ method: 'POST', body: JSON.stringify(payload) }
+		),
+
+	deleteSplit: (splitId: string) =>
+		request<void>(`/splits/${splitId}`, { method: 'DELETE' }),
+
+	// 365-Day Spending Heatmap, Merchant Intelligence & Executive CFO Report
+	getAnalyticsOverview: (days = 365) =>
+		request<AnalyticsOverviewResponse>(`/analytics/overview?days=${days}`),
+
+	getExecutiveCfoReport: (month?: string) =>
+		request<ExecutiveCfoReportResponse>(
+			`/analytics/cfo-report${month ? `?month=${encodeURIComponent(month)}` : ''}`
+		)
 };
