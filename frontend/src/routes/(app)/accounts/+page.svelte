@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '$lib/api/client';
-	import type { Account, Category } from '$lib/api/types';
+	import type { Account, AccountsFxSummary, Category } from '$lib/api/types';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { formatMoney } from '$lib/utils/format';
 	import AccountFormModal from '$lib/components/accounts/AccountFormModal.svelte';
@@ -34,6 +34,9 @@
 
 	let allAccounts = $state<Account[]>([]);
 	let categoriesMap = $state<Map<string, Category>>(new Map());
+	let fxSummary = $state<AccountsFxSummary | null>(null);
+	let fxDisplayCcy = $state<string>('');
+	let revaluingTx = $state(false);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let successMsg = $state<string | null>(null);
@@ -67,12 +70,14 @@
 		if (!silent) loading = true;
 		error = null;
 		try {
-			const [accs, cats] = await Promise.all([
+			const [accs, cats, fx] = await Promise.all([
 				api.listAccounts(true),
-				api.listCategories().catch(() => [] as Category[])
+				api.listCategories().catch(() => [] as Category[]),
+				api.fxAccountsSummary(fxDisplayCcy || undefined).catch(() => null)
 			]);
 			allAccounts = accs;
 			categoriesMap = new Map(cats.map((c) => [c.id, c]));
+			fxSummary = fx;
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : 'Failed to load accounts';
 		} finally {
@@ -240,6 +245,24 @@
 			deleting = false;
 		}
 	}
+	async function switchFxDisplay(ccy: string) {
+		fxDisplayCcy = ccy;
+		fxSummary = await api.fxAccountsSummary(ccy).catch(() => fxSummary);
+	}
+
+	async function handleRevalueTransactions() {
+		revaluingTx = true;
+		error = null;
+		successMsg = null;
+		try {
+			const res = await api.fxRevalueTransactions();
+			successMsg = `Revalued ${res.updated_transactions} of ${res.total_foreign_transactions} foreign transactions into ${res.base_currency} using live NBG FX rates.`;
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Could not revalue transactions';
+		} finally {
+			revaluingTx = false;
+		}
+	}
 </script>
 
 <div class="space-y-6">
@@ -309,6 +332,57 @@
 				{successMsg}
 			</span>
 			<button type="button" onclick={() => (successMsg = null)} class="text-emerald-200 hover:text-white cursor-pointer">✕</button>
+		</div>
+	{/if}
+
+	{#if fxSummary && fxSummary.accounts.length > 0}
+		{@const fxDelta = Number.parseFloat(fxSummary.total_daily_fx_pnl) || 0}
+		<div class="card-surface rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-cyan-500/20">
+			<div class="space-y-1">
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-bold text-[10px] uppercase">
+						Live Multi-Currency FX ({fxSummary.source === 'nbg_official' ? 'NBG Official' : 'FX'})
+					</span>
+					<span class="text-slate-400">Unified Net Balance:</span>
+					<strong class="font-mono-num text-white text-sm {privacyMode ? 'privacy-blur' : ''}">
+						{formatMoney(fxSummary.total_net_converted, fxSummary.display_currency)}
+					</strong>
+					<span class="font-mono-num text-xs font-semibold {fxDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'} {privacyMode ? 'privacy-blur' : ''}">
+						({fxDelta >= 0 ? '+' : ''}{formatMoney(fxSummary.total_daily_fx_pnl, fxSummary.display_currency)} 24h FX)
+					</span>
+				</div>
+				<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+					{#each fxSummary.currency_exposure as exp}
+						<span class="px-2 py-0.5 rounded-lg bg-slate-950/80 border border-slate-800 font-mono-num">
+							{exp.currency}: <strong class="text-slate-200">{exp.share_pct}%</strong>
+						</span>
+					{/each}
+				</div>
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<div class="inline-flex p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+					{#each ['GEL', 'USD', 'EUR', 'GBP'] as ccy}
+						<button
+							type="button"
+							onclick={() => switchFxDisplay(ccy)}
+							class="px-2.5 py-1 rounded font-semibold transition cursor-pointer {fxSummary.display_currency === ccy
+								? 'bg-emerald-500/20 text-emerald-300'
+								: 'text-slate-400 hover:text-white'}"
+						>
+							{ccy}
+						</button>
+					{/each}
+				</div>
+				<button
+					type="button"
+					disabled={revaluingTx}
+					onclick={handleRevalueTransactions}
+					class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 disabled:opacity-50 cursor-pointer"
+				>
+					{revaluingTx ? 'Revaluing...' : 'Sync Foreign Tx FX'}
+				</button>
+			</div>
 		</div>
 	{/if}
 

@@ -586,6 +586,11 @@
 											<span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
 												{item.asset_type}
 											</span>
+											{#if overview?.owned_holdings?.[item.symbol]}
+												<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono-num">
+													Owned · {overview.owned_holdings[item.symbol]}
+												</span>
+											{/if}
 										</div>
 										<div class="text-xs text-slate-400 truncate mt-0.5">{item.display_name}</div>
 									</button>

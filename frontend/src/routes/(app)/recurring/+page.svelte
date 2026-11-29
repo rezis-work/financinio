@@ -13,6 +13,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { formatDate, formatMoney } from '$lib/utils/format';
 	import BillCalendar from '$lib/components/recurring/BillCalendar.svelte';
+	import CashFlowCalendar from '$lib/components/recurring/CashFlowCalendar.svelte';
 	import RecurringDetailDrawer from '$lib/components/recurring/RecurringDetailDrawer.svelte';
 	import MarkPaidModal from '$lib/components/recurring/MarkPaidModal.svelte';
 	import {
@@ -70,7 +71,7 @@
 	let loading = $state(true);
 	let scanning = $state(false);
 	let privacyMode = $state(false);
-	let viewMode = $state<'split' | 'list' | 'calendar'>('split');
+	let viewMode = $state<'split' | 'list' | 'calendar' | 'forecast'>('split');
 	let error = $state<string | null>(null);
 	let statusMsg = $state<string | null>(null);
 
@@ -692,11 +693,25 @@
 						<Calendar class="w-3.5 h-3.5" />
 						<span class="hidden sm:inline">Calendar</span>
 					</button>
+					<button
+						type="button"
+						onclick={() => (viewMode = 'forecast')}
+						class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold cursor-pointer {viewMode === 'forecast'
+							? 'bg-cyan-500/20 text-cyan-300'
+							: 'text-cyan-400/80 hover:text-cyan-200'}"
+						title="30-Day Cash Flow Balance Forecast"
+					>
+						<TrendingUp class="w-3.5 h-3.5" />
+						<span>30d Forecast</span>
+					</button>
 				</div>
 			</div>
 		</div>
 
-		<!-- 2. MAIN CONTENT: CALENDAR + UPGRADED BILL LIST -->
+		<!-- 2. MAIN CONTENT: 30-DAY CASH FLOW FORECAST OR CALENDAR + BILL LIST -->
+		{#if viewMode === 'forecast'}
+			<CashFlowCalendar {privacyMode} onPaid={() => loadData(true)} />
+		{:else}
 		<div class="grid {viewMode === 'split' ? 'lg:grid-cols-12' : ''} gap-5 items-start">
 			{#if viewMode === 'calendar' || viewMode === 'split'}
 				<div class={viewMode === 'split' ? 'lg:col-span-5' : ''}>
@@ -860,6 +875,7 @@
 				</div>
 			{/if}
 		</div>
+		{/if}
 	{/if}
 </div>
 

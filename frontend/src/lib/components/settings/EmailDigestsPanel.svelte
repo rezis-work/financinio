@@ -4,7 +4,8 @@
 	import type {
 		EmailDigestPreview,
 		EmailDigestType,
-		EmailPreferences
+		EmailPreferences,
+		NotificationPreferences
 	} from '$lib/api/types';
 	import { formatDate } from '$lib/utils/format';
 	import {
@@ -25,6 +26,7 @@
 	let { onNotice, onError }: Props = $props();
 
 	let prefs = $state<EmailPreferences | null>(null);
+	let alertPrefs = $state<NotificationPreferences | null>(null);
 	let loadingPrefs = $state(true);
 	let savingPref = $state(false);
 	let sendingType = $state<EmailDigestType | null>(null);
@@ -48,12 +50,14 @@
 	onMount(async () => {
 		loadingPrefs = true;
 		try {
-			const [p, prev] = await Promise.all([
+			const [p, prev, notif] = await Promise.all([
 				api.getEmailPreferences(),
-				api.previewEmailDigest('weekly')
+				api.previewEmailDigest('weekly'),
+				api.listNotifications(false).catch(() => null)
 			]);
 			prefs = p;
 			preview = prev;
+			if (notif) alertPrefs = notif.preferences;
 		} catch (e) {
 			onError(e instanceof ApiError ? e.message : 'Failed to load email digest settings');
 		} finally {
@@ -74,6 +78,22 @@
 			);
 		} catch (e) {
 			onError(e instanceof ApiError ? e.message : 'Could not update email preference');
+		} finally {
+			savingPref = false;
+		}
+	}
+
+	async function toggleAlertPref(
+		field: 'email_instant_alerts' | 'email_price_alerts' | 'email_budget_alerts'
+	) {
+		if (!alertPrefs || savingPref) return;
+		savingPref = true;
+		try {
+			const nextVal = !alertPrefs[field];
+			alertPrefs = await api.updateNotificationPreferences({ [field]: nextVal });
+			onNotice(`Instant alert preference updated.`);
+		} catch (e) {
+			onError(e instanceof ApiError ? e.message : 'Could not update alert preference');
 		} finally {
 			savingPref = false;
 		}
@@ -262,6 +282,43 @@
 					</div>
 				</div>
 			</div>
+
+			{#if alertPrefs}
+				<div class="pt-4 border-t border-slate-800/80 space-y-3">
+					<div>
+						<div class="text-xs font-semibold text-white">Instant Resend Trigger Alerts</div>
+						<p class="text-[11px] text-slate-400">
+							Receive immediate email alerts when live watchlist targets hit, budgets cross thresholds, or bills/warranties come due.
+						</p>
+					</div>
+					<div class="grid sm:grid-cols-3 gap-2.5">
+						{#each [
+							['email_instant_alerts', 'Master Instant Alerts', 'All real-time email triggers'],
+							['email_price_alerts', 'Markets Price Targets', 'Buy/Sell target hits'],
+							['email_budget_alerts', 'Budget & Anomaly Alerts', '80%/100% & duplicates']
+						] as const as [key, title, desc]}
+							<button
+								type="button"
+								disabled={savingPref}
+								onclick={() => toggleAlertPref(key)}
+								class="p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 {alertPrefs[key]
+									? 'bg-emerald-500/10 border-emerald-500/35'
+									: 'bg-slate-950/70 border-slate-800'}"
+							>
+								<div class="min-w-0">
+									<div class="text-xs font-semibold text-white truncate">{title}</div>
+									<div class="text-[10px] text-slate-400 truncate">{desc}</div>
+								</div>
+								<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 {alertPrefs[key]
+									? 'bg-emerald-500/20 text-emerald-300'
+									: 'bg-slate-800 text-slate-400'}">
+									{alertPrefs[key] ? 'ON' : 'OFF'}
+								</span>
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
 		{/if}
 	</div>
 

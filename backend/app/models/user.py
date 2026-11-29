@@ -33,11 +33,20 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Boolean, default=False, server_default="false", nullable=False
     )
 
-    # Scheduled Email Digest Preferences
+    # Scheduled Email Digest & Instant Alert Preferences
     email_weekly_briefing: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )
     email_monthly_wrapped: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    email_instant_alerts: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    email_price_alerts: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    email_budget_alerts: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )
     last_weekly_briefing_sent_at: Mapped[datetime | None] = mapped_column(

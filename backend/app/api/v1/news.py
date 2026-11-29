@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.markets import MarketWatchlistItem, PaperPosition
+from app.models.markets import MarketWatchlistItem, PaperPosition, PortfolioHolding
 from app.models.user import User
 from app.schemas.news import (
     NewsArticleResponse,
@@ -22,6 +22,11 @@ router = APIRouter(prefix="/news", tags=["Global Finance Newsroom"])
 
 
 async def _user_portfolio_symbols(db: AsyncSession, user: User) -> list[str]:
+    real_holdings = (
+        await db.scalars(
+            select(PortfolioHolding.symbol).where(PortfolioHolding.user_id == user.id)
+        )
+    ).all()
     wl = (
         await db.scalars(
             select(MarketWatchlistItem.symbol).where(MarketWatchlistItem.user_id == user.id)
@@ -30,7 +35,7 @@ async def _user_portfolio_symbols(db: AsyncSession, user: User) -> list[str]:
     pos = (
         await db.scalars(select(PaperPosition.symbol).where(PaperPosition.user_id == user.id))
     ).all()
-    ordered = list(dict.fromkeys([*pos, *wl]))
+    ordered = list(dict.fromkeys([*real_holdings, *pos, *wl]))
     return ordered[:10]
 
 

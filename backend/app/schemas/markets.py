@@ -84,6 +84,7 @@ class WatchlistItemCreate(BaseModel):
     target_buy_price: Decimal | None = Field(default=None, gt=Decimal("0"))
     target_sell_price: Decimal | None = Field(default=None, gt=Decimal("0"))
     alert_enabled: bool = True
+    notify_email: bool = True
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -91,6 +92,7 @@ class WatchlistItemUpdate(BaseModel):
     target_buy_price: Decimal | None = Field(default=None, gt=Decimal("0"))
     target_sell_price: Decimal | None = Field(default=None, gt=Decimal("0"))
     alert_enabled: bool | None = None
+    notify_email: bool | None = None
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -104,6 +106,7 @@ class WatchlistItemResponse(BaseModel):
     target_buy_price: Decimal | None
     target_sell_price: Decimal | None
     alert_enabled: bool
+    notify_email: bool = True
     notes: str | None
     live_price: float | None = None
     change_pct: float | None = None
@@ -118,6 +121,7 @@ class MarketsOverviewResponse(BaseModel):
     nbg_forex_rates: list[NbgForexRateResponse]
     ticker_quotes: list[QuantSignalResponse]
     triggered_alerts: list[WatchlistItemResponse]
+    owned_holdings: dict[str, str] = Field(default_factory=dict)
     cfo_runway_months: float
     cfo_liquid_cash: float
     base_currency: str

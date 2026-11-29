@@ -15,7 +15,10 @@
 		Plus,
 		Wand2,
 		FileText,
-		CheckCircle2
+		CheckCircle2,
+		Paperclip,
+		Eye,
+		UploadCloud
 	} from 'lucide-svelte';
 
 	let {
@@ -51,9 +54,18 @@
 	let creatingRule = $state(false);
 	let ruleCreated = $state(false);
 	let error = $state<string | null>(null);
+	let uploadingReceipt = $state(false);
+	let receiptDocId = $state<string | null>(null);
+	let receiptPreviewUrl = $state<string | null>(null);
+	let receiptPreviewMime = $state('');
 
 	$effect(() => {
 		if (transaction) {
+			receiptDocId = transaction.source_document_id;
+			if (receiptPreviewUrl) {
+				URL.revokeObjectURL(receiptPreviewUrl);
+				receiptPreviewUrl = null;
+			}
 			merchantClean = transaction.merchant_clean;
 			amount = transaction.amount;
 			direction = transaction.direction;
@@ -132,6 +144,42 @@
 			error = err instanceof ApiError ? err.message : 'Failed to create categorization rule';
 		} finally {
 			creatingRule = false;
+		}
+	}
+	async function handleAttachReceipt(e: Event) {
+		const inp = e.currentTarget as HTMLInputElement;
+		const file = inp.files?.[0];
+		if (!file || !transaction) return;
+		uploadingReceipt = true;
+		error = null;
+		try {
+			const form = new FormData();
+			form.append('file', file);
+			form.append('merchant_name', transaction.merchant_clean);
+			form.append('total_amount', transaction.amount);
+			form.append('currency', transaction.currency);
+			form.append('document_date', transaction.occurred_at);
+			form.append('transaction_id', transaction.id);
+			const doc = await api.uploadVaultReceipt(form);
+			receiptDocId = doc.id;
+			onSaved({ ...transaction, source_document_id: doc.id });
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Receipt upload failed';
+		} finally {
+			uploadingReceipt = false;
+			inp.value = '';
+		}
+	}
+
+	async function openReceiptPreview() {
+		if (!receiptDocId) return;
+		try {
+			const { blob, contentType } = await api.fetchVaultFileBlob(receiptDocId);
+			if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
+			receiptPreviewMime = contentType;
+			receiptPreviewUrl = URL.createObjectURL(blob);
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Could not preview receipt';
 		}
 	}
 </script>
@@ -362,6 +410,44 @@
 					</div>
 					<input type="checkbox" bind:checked={isTransfer} class="rounded border-slate-700" />
 				</label>
+
+				<!-- Receipt Vault Attachment -->
+				<div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+					<div class="flex items-center justify-between text-[11px] font-semibold text-slate-300 uppercase tracking-wider">
+						<span class="inline-flex items-center gap-1.5">
+							<Paperclip class="w-3.5 h-3.5 text-cyan-400" /> Receipt & Warranty Vault
+						</span>
+						{#if receiptDocId}
+							<button
+								type="button"
+								onclick={openReceiptPreview}
+								class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 normal-case font-semibold cursor-pointer"
+							>
+								<Eye class="w-3 h-3" /> Preview
+							</button>
+						{/if}
+					</div>
+					<label class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-dashed border-slate-700 hover:border-cyan-500/50 text-xs text-slate-300 hover:text-cyan-200 cursor-pointer transition">
+						<UploadCloud class="w-3.5 h-3.5 text-cyan-400" />
+						<span>
+							{uploadingReceipt
+								? 'Uploading to Vault...'
+								: receiptDocId
+									? 'Replace / Attach New Receipt'
+									: 'Attach Receipt Photo or PDF'}
+						</span>
+						<input type="file" accept="image/*,.pdf" class="hidden" onchange={handleAttachReceipt} />
+					</label>
+					{#if receiptPreviewUrl}
+						<div class="pt-1">
+							{#if receiptPreviewMime.startsWith('image/')}
+								<img src={receiptPreviewUrl} alt="Receipt" class="w-full max-h-56 object-contain rounded-lg border border-slate-800 bg-slate-950" />
+							{:else}
+								<iframe src={receiptPreviewUrl} title="Receipt PDF" class="w-full h-56 rounded-lg bg-white"></iframe>
+							{/if}
+						</div>
+					{/if}
+				</div>
 
 				<!-- Raw Bank Memo Inspector -->
 				<div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-2">

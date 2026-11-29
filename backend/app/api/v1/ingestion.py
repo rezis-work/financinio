@@ -31,6 +31,7 @@ from app.schemas.ingestion import (
     ImportReviewCommitRequest,
     StagedTransactionResponse,
 )
+from app.services.fx_service import get_fx_rate
 from app.services.ledger_service import compute_transaction_fingerprint, recalculate_account_balance
 from app.services.quota_service import (
     TokenMeterCallbackHandler,
@@ -536,10 +537,20 @@ async def commit_import_batch(
         if batch.document and batch.document.doc_type == "bog_pdf"
         else ["imported"]
     )
+    fx_cache: dict[str, Decimal] = {}
+    base_ccy = current_user.base_currency.upper()
     for row in approved_rows:
         occ = date.fromisoformat(row["occurred_at"])
         amt = Decimal(str(row["amount"])).quantize(Decimal("0.01"))
         direction = row["direction"]
+        row_ccy = str(row.get("currency") or account.currency).upper()[:3]
+        if row_ccy == base_ccy:
+            rate = Decimal("1.000000")
+        else:
+            if row_ccy not in fx_cache:
+                fx_cache[row_ccy] = await get_fx_rate(row_ccy, base_ccy)
+            rate = fx_cache[row_ccy]
+        base_amt = (amt * rate).quantize(Decimal("0.01"))
         fp = compute_transaction_fingerprint(
             account_id=account.id,
             occurred_at=occ,
@@ -554,9 +565,9 @@ async def commit_import_batch(
                 UUID(row["suggested_category_id"]) if row.get("suggested_category_id") else None
             ),
             amount=amt,
-            currency=row.get("currency", account.currency),
-            base_amount=amt,
-            fx_rate=Decimal("1.000000"),
+            currency=row_ccy,
+            base_amount=base_amt,
+            fx_rate=rate,
             direction=direction,
             occurred_at=occ,
             merchant_raw=row["merchant_raw"],

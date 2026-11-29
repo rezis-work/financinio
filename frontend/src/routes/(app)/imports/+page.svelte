@@ -14,6 +14,7 @@
 		type StagedRowEdit
 	} from '$lib/components/imports/StagedRowDrawer.svelte';
 	import UploadProgressOverlay from '$lib/components/imports/UploadProgressOverlay.svelte';
+	import DocumentVaultPanel from '$lib/components/imports/DocumentVaultPanel.svelte';
 	import FinancinioLoader from '$lib/components/FinancinioLoader.svelte';
 	import {
 		UploadCloud,
@@ -57,6 +58,7 @@
 	let editedRows = $state<Record<string, StagedRowEdit>>({});
 
 	// Upload studio state
+	let studioView = $state<'imports' | 'vault'>('imports');
 	let importMode = $state<'general' | 'bog'>('bog');
 	let selectedAccountId = $state('');
 	let uploadStudioOpen = $state(true);
@@ -622,6 +624,27 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2">
+				<div class="inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+					<button
+						type="button"
+						onclick={() => (studioView = 'imports')}
+						class="px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer {studioView === 'imports'
+							? 'bg-emerald-500/20 text-emerald-300'
+							: 'text-slate-400 hover:text-white'}"
+					>
+						Import Studio
+					</button>
+					<button
+						type="button"
+						onclick={() => (studioView = 'vault')}
+						class="px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer {studioView === 'vault'
+							? 'bg-cyan-500/20 text-cyan-300'
+							: 'text-slate-400 hover:text-white'}"
+					>
+						Receipts & Vault
+					</button>
+				</div>
+
 				<button
 					type="button"
 					onclick={togglePrivacy}
@@ -655,7 +678,10 @@
 			</div>
 		</div>
 
-		<!-- 3-Step Guided Pipeline Stepper -->
+		<!-- 3-Step Guided Pipeline Stepper OR Receipts & Warranty Vault -->
+		{#if studioView === 'vault'}
+			<DocumentVaultPanel />
+		{:else}
 		<div class="grid grid-cols-3 gap-2 sm:gap-3">
 			{#each [
 				{ num: 1, title: 'Upload Document', sub: 'BOG PDF, CSV, XLSX, Receipt' },
@@ -1652,6 +1678,7 @@
 				{/if}
 			</div>
 		</div>
+		{/if}
 	</div>
 {/if}
 

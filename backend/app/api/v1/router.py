@@ -10,11 +10,14 @@ from app.api.v1 import (
     categories,
     dashboard,
     emails,
+    fx,
     ingestion,
     markets,
     news,
+    notifications,
     recurring,
     transactions,
+    vault,
     voice,
     wealth,
 )
@@ -25,12 +28,15 @@ api_router.include_router(accounts.router)
 api_router.include_router(categories.router)
 api_router.include_router(transactions.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(fx.router)
 api_router.include_router(ingestion.router)
+api_router.include_router(vault.router)
 api_router.include_router(budgets.router)
 api_router.include_router(recurring.router)
 api_router.include_router(wealth.router)
 api_router.include_router(markets.router)
 api_router.include_router(news.router)
+api_router.include_router(notifications.router)
 api_router.include_router(voice.router)
 api_router.include_router(emails.router)
 api_router.include_router(advisor.router)

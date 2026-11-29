@@ -17,7 +17,9 @@
 	import GoalContributeModal from '$lib/components/wealth/GoalContributeModal.svelte';
 	import GoalDetailDrawer from '$lib/components/wealth/GoalDetailDrawer.svelte';
 	import FireCalculator from '$lib/components/wealth/FireCalculator.svelte';
+	import PortfolioHoldingsPanel from '$lib/components/wealth/PortfolioHoldingsPanel.svelte';
 	import {
+		Briefcase,
 		Target,
 		TrendingUp,
 		Calculator,
@@ -42,7 +44,7 @@
 	const PRIVACY_KEY = 'financinio_privacy_mode';
 	const GOAL_COLORS = ['#10b981', '#06b6d4', '#6366f1', '#8b5cf6', '#f97316', '#ec4899', '#eab308', '#14b8a6'];
 
-	let activeTab = $state<'net_worth' | 'goals' | 'simulators'>('net_worth');
+	let activeTab = $state<'net_worth' | 'holdings' | 'goals' | 'simulators'>('net_worth');
 	let netWorth = $state<NetWorthOverview | null>(null);
 	let goals = $state<FinancialGoal[]>([]);
 	let health = $state<FinancialHealthProfile | null>(null);
@@ -545,6 +547,15 @@
 				</button>
 				<button
 					type="button"
+					onclick={() => (activeTab = 'holdings')}
+					class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition {activeTab === 'holdings'
+						? 'bg-emerald-500/20 text-emerald-300'
+						: 'text-slate-400 hover:text-white'}"
+				>
+					<Briefcase class="w-3.5 h-3.5" /> Portfolio
+				</button>
+				<button
+					type="button"
 					onclick={() => (activeTab = 'goals')}
 					class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition {activeTab === 'goals'
 						? 'bg-emerald-500/20 text-emerald-300'
@@ -588,6 +599,8 @@
 			{/each}
 		</div>
 		<div class="card-surface rounded-2xl h-64 animate-pulse"></div>
+	{:else if activeTab === 'holdings'}
+		<PortfolioHoldingsPanel {privacyMode} />
 	{:else if activeTab === 'net_worth' && netWorth}
 		<!-- 1. EXECUTIVE NET WORTH COCKPIT & WEALTH MILESTONES -->
 		<div class="space-y-5">

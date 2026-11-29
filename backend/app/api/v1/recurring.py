@@ -1,11 +1,14 @@
+from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.finance import Account, Transaction
 from app.models.planning import RecurringItem
 from app.models.user import User
 from app.schemas.planning import (
@@ -15,9 +18,17 @@ from app.schemas.planning import (
     RecurringOverviewResponse,
     RecurringUpdate,
 )
+from app.services.fx_service import get_fx_rate
+from app.services.ledger_service import (
+    compute_transaction_fingerprint,
+    normalize_merchant_name,
+    recalculate_account_balance,
+)
 from app.services.planning_service import (
     _recurring_to_response,
+    advance_recurring_due_date,
     detect_recurring_from_ledger,
+    get_cashflow_calendar,
     get_recurring_overview,
 )
 
@@ -30,6 +41,91 @@ async def list_recurring(
     db: AsyncSession = Depends(get_db),
 ) -> RecurringOverviewResponse:
     return await get_recurring_overview(db, current_user)
+
+
+@router.get("/calendar")
+async def cashflow_calendar(
+    days: int = Query(default=30, ge=7, le=60),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """30-Day projected cash flow calendar & low-balance radar."""
+    return await get_cashflow_calendar(db, current_user, days=days)
+
+
+@router.post("/{item_id}/mark-paid")
+async def mark_recurring_paid(
+    item_id: UUID,
+    account_id: UUID | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Log this recurring bill/income as a real transaction and advance next_due_date by one cadence."""
+    item = await db.scalar(
+        select(RecurringItem).where(
+            RecurringItem.id == item_id, RecurringItem.user_id == current_user.id
+        )
+    )
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Recurring item not found."
+        )
+
+    target_acc_id = account_id or item.account_id
+    acc: Account | None = None
+    if target_acc_id is not None:
+        acc = await db.scalar(
+            select(Account).where(Account.id == target_acc_id, Account.user_id == current_user.id)
+        )
+    if acc is None:
+        acc = await db.scalar(
+            select(Account)
+            .where(Account.user_id == current_user.id, Account.is_archived.is_(False))
+            .order_by(Account.created_at.asc())
+            .limit(1)
+        )
+
+    tx_id: str | None = None
+    if acc is not None:
+        today = date.today()
+        rate = await get_fx_rate(item.currency, current_user.base_currency)
+        base_amt = (item.amount * rate).quantize(Decimal("0.01"))
+        fp = compute_transaction_fingerprint(
+            account_id=acc.id,
+            occurred_at=today,
+            amount=item.amount,
+            direction=item.direction,
+            merchant_raw=item.merchant_name,
+        )
+        tx = Transaction(
+            user_id=current_user.id,
+            account_id=acc.id,
+            category_id=item.category_id,
+            amount=item.amount,
+            currency=item.currency,
+            base_amount=base_amt,
+            fx_rate=rate,
+            direction=item.direction,
+            occurred_at=today,
+            merchant_raw=item.merchant_name,
+            merchant_clean=normalize_merchant_name(item.merchant_name),
+            description=f"Recurring {item.cadence} payment",
+            tags=["recurring"],
+            fingerprint=fp,
+        )
+        db.add(tx)
+        await db.flush()
+        tx_id = str(tx.id)
+        await recalculate_account_balance(db, acc)
+
+    item.last_seen_date = date.today()
+    item.next_due_date = advance_recurring_due_date(item.next_due_date, item.cadence)
+    await db.commit()
+    await db.refresh(item)
+    return {
+        "item": _recurring_to_response(item).model_dump(mode="json"),
+        "transaction_id": tx_id,
+    }
 
 
 @router.post("/detect", response_model=DetectRecurringResponse)

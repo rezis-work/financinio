@@ -6,16 +6,19 @@ on:
     - cron: '0 5 * * 1'
     # 1st of every month 09:00 Tbilisi (UTC+4) = 05:00 UTC -> Monthly CFO Wrapped
     - cron: '0 5 1 * *'
+    # Every 6 hours -> Live Price Target, Budget, Bill & Warranty Trigger Alerts
+    - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:
       digest_type:
-        description: 'Digest to dispatch'
+        description: 'Digest or alert job to dispatch'
         required: true
         default: 'weekly'
         type: choice
         options:
           - weekly
           - monthly
+          - instant_alerts
       force:
         description: 'Force resend even if recently sent'
         required: false
@@ -42,9 +45,20 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "0 5 1 * *" ]; then
             DIGEST="monthly"
             FORCE="false"
+          elif [ "${{ github.event.schedule }}" = "0 */6 * * *" ]; then
+            DIGEST="instant_alerts"
+            FORCE="false"
           else
             DIGEST="weekly"
             FORCE="false"
+          fi
+
+          if [ "$DIGEST" = "instant_alerts" ]; then
+            echo "Running live notification & instant Resend alert evaluation..."
+            curl --fail-with-body -sS --max-time 60 -X POST \
+              "$API_URL/api/v1/notifications/cron/dispatch-alerts" \
+              -H "X-Cron-Secret: $CRON_SECRET"
+            exit 0
           fi
 
           echo "Dispatching $DIGEST email digest (force=$FORCE)..."

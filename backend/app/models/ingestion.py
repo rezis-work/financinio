@@ -28,6 +28,15 @@ class UploadedDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Vault & Warranty/Return Radar metadata
+    merchant_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    total_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    document_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    return_by_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    warranty_expires_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
 
 class ImportBatch(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "import_batches"

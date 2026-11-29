@@ -1,6 +1,7 @@
 import { env } from '$env/dynamic/public';
 import type {
 	Account,
+	AccountsFxSummary,
 	ActionDecisionResponse,
 	AdminOverview,
 	AdminUserSummary,
@@ -9,6 +10,7 @@ import type {
 	AuthTokenResponse,
 	BudgetOverview,
 	BudgetPeriod,
+	CashFlowCalendarResponse,
 	CategorizationRule,
 	Category,
 	ChatMessage,
@@ -24,6 +26,7 @@ import type {
 	EmailPreferences,
 	FinancialGoal,
 	FinancialHealthProfile,
+	FxRatesTable,
 	GoalType,
 	ImportBatch,
 	ImportBatchDetail,
@@ -35,8 +38,11 @@ import type {
 	NewsBriefingResponse,
 	NewsCategory,
 	NewsFeedResponse,
+	NotificationFeedResponse,
+	NotificationPreferences,
 	PaperPortfolio,
 	ParsedVoiceTransaction,
+	PortfolioHoldingsOverview,
 	ProactiveInsight,
 	QuoteDetail,
 	RecurringCadence,
@@ -49,6 +55,9 @@ import type {
 	TransactionListResponse,
 	User,
 	UserMemoryItem,
+	UserNotificationItem,
+	VaultDocument,
+	VaultListResponse,
 	VoiceLanguage,
 	VoiceTranscribeResult,
 	WatchlistItem,
@@ -651,6 +660,7 @@ export const api = {
 		target_buy_price?: string | null;
 		target_sell_price?: string | null;
 		alert_enabled?: boolean;
+		notify_email?: boolean;
 		notes?: string | null;
 	}) => request<WatchlistItem>('/markets/watchlist', { method: 'POST', body: JSON.stringify(payload) }),
 
@@ -660,6 +670,7 @@ export const api = {
 			target_buy_price: string | null;
 			target_sell_price: string | null;
 			alert_enabled: boolean;
+			notify_email: boolean;
 			notes: string | null;
 		}>
 	) =>
@@ -779,5 +790,164 @@ export const api = {
 		request<NewsBriefingResponse>('/news/ai-briefing', {
 			method: 'POST',
 			body: JSON.stringify({ category })
+		}),
+
+	// Feature #1: Live Multi-Currency FX Engine
+	fxRates: (base?: string, forceRefresh = false) => {
+		const qs = new URLSearchParams();
+		if (base) qs.set('base', base);
+		if (forceRefresh) qs.set('force_refresh', 'true');
+		const q = qs.toString();
+		return request<FxRatesTable>(`/fx/rates${q ? `?${q}` : ''}`);
+	},
+
+	fxAccountsSummary: (displayCurrency?: string) => {
+		const q = displayCurrency ? `?display_currency=${encodeURIComponent(displayCurrency)}` : '';
+		return request<AccountsFxSummary>(`/fx/accounts-summary${q}`);
+	},
+
+	fxRevalueTransactions: () =>
+		request<{
+			base_currency: string;
+			updated_transactions: number;
+			total_foreign_transactions: number;
+		}>('/fx/revalue-transactions', { method: 'POST' }),
+
+	// Feature #2: 30-Day Cash Flow Calendar & Mark Paid
+	getCashflowCalendar: (days = 30) =>
+		request<CashFlowCalendarResponse>(`/recurring/calendar?days=${days}`),
+
+	markRecurringPaid: (itemId: string, accountId?: string) => {
+		const q = accountId ? `?account_id=${encodeURIComponent(accountId)}` : '';
+		return request<{ item: RecurringItem; transaction_id: string | null }>(
+			`/recurring/${itemId}/mark-paid${q}`,
+			{ method: 'POST' }
+		);
+	},
+
+	// Feature #3: Real Portfolio Holdings
+	listHoldings: (forceRefresh = false) =>
+		request<PortfolioHoldingsOverview>(
+			`/wealth/holdings${forceRefresh ? '?force_refresh=true' : ''}`
+		),
+
+	addHolding: (payload: {
+		symbol: string;
+		display_name?: string;
+		asset_type?: string;
+		quantity: string;
+		avg_cost: string;
+		currency?: string;
+		notes?: string | null;
+	}) =>
+		request<{ id: string; symbol: string }>('/wealth/holdings', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	updateHolding: (
+		id: string,
+		payload: Partial<{
+			display_name: string;
+			asset_type: string;
+			quantity: string;
+			avg_cost: string;
+			currency: string;
+			notes: string | null;
+		}>
+	) =>
+		request<{ id: string }>(`/wealth/holdings/${id}`, {
+			method: 'PATCH',
+			body: JSON.stringify(payload)
+		}),
+
+	deleteHolding: (id: string) =>
+		request<void>(`/wealth/holdings/${id}`, { method: 'DELETE' }),
+
+	// Feature #4: Receipts & Document Vault
+	listVaultDocuments: (params: { q?: string; docType?: string; warrantyOnly?: boolean } = {}) => {
+		const qs = new URLSearchParams();
+		if (params.q) qs.set('q', params.q);
+		if (params.docType && params.docType !== 'all') qs.set('doc_type', params.docType);
+		if (params.warrantyOnly) qs.set('warranty_only', 'true');
+		const qStr = qs.toString();
+		return request<VaultListResponse>(`/vault/documents${qStr ? `?${qStr}` : ''}`);
+	},
+
+	uploadVaultReceipt: (form: FormData) =>
+		request<VaultDocument>('/vault/upload', {
+			method: 'POST',
+			body: form
+		}),
+
+	updateVaultDocument: (
+		docId: string,
+		payload: Partial<{
+			merchant_name: string | null;
+			total_amount: string | null;
+			currency: string | null;
+			document_date: string | null;
+			return_by_date: string | null;
+			warranty_expires_at: string | null;
+			notes: string | null;
+			link_transaction_id: string | null;
+		}>
+	) =>
+		request<VaultDocument>(`/vault/documents/${docId}`, {
+			method: 'PATCH',
+			body: JSON.stringify(payload)
+		}),
+
+	fetchVaultFileBlob: async (docId: string): Promise<{ blob: Blob; contentType: string }> => {
+		let token = getStoredAccessToken();
+		const doFetch = (authTok: string | null) =>
+			fetch(`${API_BASE}/vault/documents/${docId}/file`, {
+				headers: authTok ? { Authorization: `Bearer ${authTok}` } : {},
+				credentials: 'include'
+			});
+		let res = await doFetch(token);
+		if (res.status === 401) {
+			token = await tryRefreshToken();
+			if (token) res = await doFetch(token);
+		}
+		if (!res.ok) throw new ApiError(res.status, 'Could not load document file');
+		return {
+			blob: await res.blob(),
+			contentType: res.headers.get('content-type') || 'application/octet-stream'
+		};
+	},
+
+	deleteVaultDocument: (docId: string) =>
+		request<void>(`/vault/documents/${docId}`, { method: 'DELETE' }),
+
+	// Feature #5: Live Notification Center & Instant Alerts
+	listNotifications: (unreadOnly = false) =>
+		request<NotificationFeedResponse>(
+			`/notifications${unreadOnly ? '?unread_only=true' : ''}`
+		),
+
+	evaluateNotifications: (sendEmail = false) =>
+		request<{
+			created_count: number;
+			emailed_count: number;
+			email_error: string | null;
+			unread_count: number;
+		}>(`/notifications/evaluate?send_email=${sendEmail ? 'true' : 'false'}`, {
+			method: 'POST'
+		}),
+
+	markNotificationRead: (id: string) =>
+		request<UserNotificationItem>(`/notifications/${id}/read`, { method: 'PATCH' }),
+
+	markAllNotificationsRead: () =>
+		request<{ status: string }>('/notifications/read-all', { method: 'POST' }),
+
+	deleteNotification: (id: string) =>
+		request<void>(`/notifications/${id}`, { method: 'DELETE' }),
+
+	updateNotificationPreferences: (payload: Partial<NotificationPreferences>) =>
+		request<NotificationPreferences>('/notifications/preferences', {
+			method: 'PATCH',
+			body: JSON.stringify(payload)
 		})
 };

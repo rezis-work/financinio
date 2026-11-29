@@ -3,9 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { currencyStore } from '$lib/stores/currency.svelte';
 	import type {
 		Account,
 		BudgetOverview,
+		CashFlowCalendarResponse,
 		Category,
 		DashboardSummary,
 		FinancialGoal,
@@ -55,6 +57,7 @@
 	let categoriesMap = $state<Map<string, Category>>(new Map());
 	let accountsMap = $state<Map<string, Account>>(new Map());
 	let insights = $state<ProactiveInsight[]>([]);
+	let cfForecast = $state<CashFlowCalendarResponse | null>(null);
 
 	let months = $state<number>(6);
 	let switchingMonths = $state(false);
@@ -88,7 +91,7 @@
 		if (!silent) loading = true;
 		error = null;
 		try {
-			const [sum, cats, accs, ins, hlth, bud, rec, gls] = await Promise.all([
+			const [sum, cats, accs, ins, hlth, bud, rec, gls, cf] = await Promise.all([
 				api.dashboardSummary(selectedMonths),
 				api.listCategories(),
 				api.listAccounts(),
@@ -96,7 +99,8 @@
 				api.financialHealthScore().catch(() => null),
 				api.getBudgets().catch(() => null),
 				api.getRecurring().catch(() => null),
-				api.listGoals().catch(() => [] as FinancialGoal[])
+				api.listGoals().catch(() => [] as FinancialGoal[]),
+				api.getCashflowCalendar(14).catch(() => null)
 			]);
 			summary = sum;
 			categories = cats;
@@ -108,6 +112,9 @@
 			budgets = bud;
 			recurring = rec;
 			goals = gls;
+			cfForecast = cf;
+			currencyStore.init();
+			currencyStore.loadRates(sum.base_currency || auth.user?.base_currency || 'GEL');
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to load dashboard';
 		} finally {
@@ -337,6 +344,71 @@
 				<span>Add Transaction</span>
 			</button>
 		</div>
+	</div>
+
+	<!-- LIVE NBG FX TICKER + 14-DAY CASH-FLOW RUNWAY STRIP -->
+	<div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+		{#if currencyStore.ratesTable}
+			{@const activeDisplayCcy = currencyStore.activeCurrency(baseCcy)}
+			<div class="lg:col-span-7 card-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+						NBG FX
+					</span>
+					{#each currencyStore.ratesTable.ticker.slice(0, 3) as pair}
+						<span class="inline-flex items-center gap-1 font-mono-num text-[11px] px-2 py-0.5 rounded-lg bg-slate-950/80 border border-slate-800/80">
+							<span class="text-slate-400">{pair.pair}</span>
+							<strong class="text-white">{pair.rate.toFixed(4)}</strong>
+							<span class={pair.diff_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+								{pair.diff_pct >= 0 ? '+' : ''}{pair.diff_pct.toFixed(2)}%
+							</span>
+						</span>
+					{/each}
+				</div>
+				<div class="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px]">
+					{#each ['GEL', 'USD', 'EUR'] as ccy}
+						<button
+							type="button"
+							onclick={() => currencyStore.setDisplayCurrency(ccy === baseCcy ? null : ccy)}
+							class="px-2 py-0.5 rounded font-semibold transition cursor-pointer {activeDisplayCcy === ccy
+								? 'bg-emerald-500/20 text-emerald-300'
+								: 'text-slate-400 hover:text-white'}"
+						>
+							{ccy}
+						</button>
+					{/each}
+					{#if activeDisplayCcy !== baseCcy && summary}
+						<span class="px-2 text-[11px] font-mono-num text-cyan-300">
+							NW ≈ {privacyMode
+								? '••••'
+								: formatMoney(
+										currencyStore.convert(summary.net_worth, baseCcy, activeDisplayCcy),
+										activeDisplayCcy
+									)}
+						</span>
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		{#if cfForecast}
+			<a
+				href="/recurring"
+				class="lg:col-span-5 card-surface rounded-2xl px-4 py-3 flex items-center justify-between gap-3 hover:border-cyan-500/40 transition"
+			>
+				<div class="min-w-0">
+					<div class="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 {cfForecast.crunch_days_count > 0 ? 'text-amber-300' : 'text-emerald-300'}">
+						<CalendarClock class="w-3.5 h-3.5" />
+						Next 14-Day Cash-Flow Radar
+					</div>
+					<div class="text-xs text-slate-300 mt-0.5 truncate">
+						Bills <span class="font-mono-num text-rose-300">-{privacyMode ? '•••' : formatMoney(cfForecast.total_upcoming_outflows, cfForecast.base_currency)}</span>
+						· Floor <span class="font-mono-num font-bold {cfForecast.crunch_days_count > 0 ? 'text-amber-300' : 'text-cyan-300'}">{privacyMode ? '•••' : formatMoney(cfForecast.lowest_projected_balance, cfForecast.base_currency)}</span>
+					</div>
+				</div>
+				<span class="text-[11px] font-semibold text-cyan-300 shrink-0">Calendar →</span>
+			</a>
+		{/if}
 	</div>
 
 	{#if loading}

@@ -9,7 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.markets import MarketWatchlistItem, PaperPortfolio, PaperPosition, PaperTrade
+from app.models.markets import (
+    MarketWatchlistItem,
+    PaperPortfolio,
+    PaperPosition,
+    PaperTrade,
+    PortfolioHolding,
+)
 from app.models.user import User
 from app.schemas.markets import (
     CandlePointResponse,
@@ -185,11 +191,18 @@ async def markets_overview(
         runway_months=runway_months,
     )
     triggered = [w for w in wl_enriched if w.alert_triggered != "none"]
+    holdings = (
+        await db.scalars(select(PortfolioHolding).where(PortfolioHolding.user_id == current_user.id))
+    ).all()
+    owned_map = {
+        h.symbol.upper(): f"{h.quantity:.6f}".rstrip("0").rstrip(".") for h in holdings
+    }
 
     return MarketsOverviewResponse(
         nbg_forex_rates=[NbgForexRateResponse(**asdict(r)) for r in nbg_rates],
         ticker_quotes=ticker_quotes,
         triggered_alerts=triggered,
+        owned_holdings=owned_map,
         cfo_runway_months=runway_months,
         cfo_liquid_cash=liquid_cash,
         base_currency=current_user.base_currency,
@@ -354,6 +367,7 @@ async def add_watchlist_item(
         if payload.target_sell_price is not None:
             existing.target_sell_price = payload.target_sell_price
         existing.alert_enabled = payload.alert_enabled
+        existing.notify_email = payload.notify_email
         if payload.notes is not None:
             existing.notes = payload.notes
         await db.commit()
@@ -372,6 +386,7 @@ async def add_watchlist_item(
             target_buy_price=payload.target_buy_price,
             target_sell_price=payload.target_sell_price,
             alert_enabled=payload.alert_enabled,
+            notify_email=payload.notify_email,
             notes=payload.notes,
         )
         db.add(item)
@@ -413,6 +428,8 @@ async def update_watchlist_item(
         item.target_sell_price = payload.target_sell_price
     if payload.alert_enabled is not None:
         item.alert_enabled = payload.alert_enabled
+    if payload.notify_email is not None:
+        item.notify_email = payload.notify_email
     if "notes" in fields_set:
         item.notes = payload.notes
 

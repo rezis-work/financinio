@@ -5,6 +5,7 @@
 	import { theme } from '$lib/stores/theme.svelte';
 	import FinancinioLoader from '$lib/components/FinancinioLoader.svelte';
 	import VoiceLedgerModal from '$lib/components/VoiceLedgerModal.svelte';
+	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import {
 		LayoutDashboard,
 		Wallet,
@@ -102,6 +103,8 @@
 					<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/70 text-cyan-300 font-mono-num">EN/KA</span>
 				</button>
 
+				<NotificationBell />
+
 				<nav class="space-y-1">
 					{#each navItems as item}
 						{@const Icon = item.icon}
@@ -189,6 +192,7 @@
 					<span class="font-bold text-white">Financinio</span>
 				</a>
 				<div class="flex items-center gap-1.5">
+					<NotificationBell compact />
 					<button
 						type="button"
 						onclick={() => (voiceModalOpen = true)}

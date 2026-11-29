@@ -17,6 +17,7 @@ from app.schemas.transaction import (
     TransactionResponse,
     TransactionUpdate,
 )
+from app.services.fx_service import get_fx_rate
 from app.services.ledger_service import (
     compute_transaction_fingerprint,
     normalize_merchant_name,
@@ -107,7 +108,10 @@ async def create_transaction(
 
     currency = (payload.currency or account.currency).upper()
     amount = payload.amount.quantize(Decimal("0.01"))
-    base_amount = (amount * payload.fx_rate).quantize(Decimal("0.01"))
+    fx_rate = payload.fx_rate
+    if fx_rate == Decimal("1.000000") and currency != current_user.base_currency.upper():
+        fx_rate = await get_fx_rate(currency, current_user.base_currency)
+    base_amount = (amount * fx_rate).quantize(Decimal("0.01"))
     merchant_raw = payload.merchant.strip()
     merchant_clean = normalize_merchant_name(merchant_raw)
     fp = compute_transaction_fingerprint(
@@ -125,7 +129,7 @@ async def create_transaction(
         amount=amount,
         currency=currency,
         base_amount=base_amount,
-        fx_rate=payload.fx_rate,
+        fx_rate=fx_rate,
         direction=payload.direction,
         occurred_at=payload.occurred_at,
         merchant_raw=merchant_raw,

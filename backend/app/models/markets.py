@@ -22,6 +22,36 @@ class MarketWatchlistItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     target_buy_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     target_sell_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     alert_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notify_email: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    last_alert_triggered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PortfolioHolding(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Real-world stock, ETF, crypto, gold, or bond holdings tracked against live market prices."""
+
+    __tablename__ = "portfolio_holdings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "symbol", name="uq_holding_user_symbol"),
+        Index("ix_portfolio_holdings_user", "user_id"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    account_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
+    )
+    symbol: Mapped[str] = mapped_column(String(24), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    asset_type: Mapped[str] = mapped_column(
+        String(20), default="stock", nullable=False
+    )  # stock | etf | crypto | commodity | forex | bond
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    avg_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 

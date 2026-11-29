@@ -768,3 +768,182 @@ def simulate_what_if(payload: WhatIfRequest) -> WhatIfResponse:
         scenario_runway_months=runway,
         points=points,
     )
+
+
+# --- 30-Day Cash Flow Calendar & Low-Balance Radar ---
+
+
+def advance_recurring_due_date(current_due: date, cadence: str) -> date:
+    """Advance a recurring item's due date by exactly one cadence interval."""
+    if cadence == "weekly":
+        return current_due + timedelta(days=7)
+    if cadence == "biweekly":
+        return current_due + timedelta(days=14)
+    if cadence == "quarterly":
+        m = current_due.month - 1 + 3
+        y = current_due.year + m // 12
+        mo = m % 12 + 1
+        d = min(current_due.day, calendar.monthrange(y, mo)[1])
+        return date(y, mo, d)
+    if cadence == "yearly":
+        y = current_due.year + 1
+        d = min(current_due.day, calendar.monthrange(y, current_due.month)[1])
+        return date(y, current_due.month, d)
+    # Default: monthly
+    m = current_due.month
+    y = current_due.year + (1 if m == 12 else 0)
+    mo = 1 if m == 12 else m + 1
+    d = min(current_due.day, calendar.monthrange(y, mo)[1])
+    return date(y, mo, d)
+
+
+async def get_cashflow_calendar(
+    db: AsyncSession,
+    user: User,
+    *,
+    days: int = 30,
+    low_balance_threshold: Decimal | None = None,
+) -> dict:
+    """Build a day-by-day projected cash flow calendar & low-balance radar."""
+    from app.services.fx_service import _get_gel_rate_map, cross_rate
+
+    days = max(7, min(60, days))
+    today = date.today()
+    horizon = today + timedelta(days=days - 1)
+    base_ccy = user.base_currency.upper()
+    gel_map, _, _, _ = await _get_gel_rate_map()
+
+    accounts = (
+        await db.scalars(
+            select(Account).where(
+                Account.user_id == user.id,
+                Account.is_archived.is_(False),
+                Account.type.in_(("checking", "cash", "savings")),
+            )
+        )
+    ).all()
+
+    starting_liquid = Decimal("0.00")
+    for acc in accounts:
+        rate = cross_rate(acc.currency, base_ccy, gel_map)
+        starting_liquid += (acc.current_balance * rate).quantize(Decimal("0.01"))
+
+    recurring_rows = (
+        await db.scalars(
+            select(RecurringItem).where(
+                RecurringItem.user_id == user.id,
+                RecurringItem.is_active.is_(True),
+            )
+        )
+    ).all()
+
+    events_by_day: dict[date, list[dict]] = defaultdict(list)
+    for item in recurring_rows:
+        rate = cross_rate(item.currency, base_ccy, gel_map)
+        base_amt = (item.amount * rate).quantize(Decimal("0.01"))
+        due = item.next_due_date
+        # Include slightly overdue items on today's slot so user doesn't miss them
+        if due < today:
+            events_by_day[today].append(
+                {
+                    "recurring_id": str(item.id),
+                    "merchant_name": item.merchant_name,
+                    "direction": item.direction,
+                    "amount": f"{item.amount:.2f}",
+                    "currency": item.currency,
+                    "base_amount": f"{base_amt:.2f}",
+                    "cadence": item.cadence,
+                    "is_overdue": True,
+                    "original_due_date": due.isoformat(),
+                }
+            )
+            due = advance_recurring_due_date(due, item.cadence)
+
+        guard = 0
+        while due <= horizon and guard < 12:
+            if due >= today:
+                events_by_day[due].append(
+                    {
+                        "recurring_id": str(item.id),
+                        "merchant_name": item.merchant_name,
+                        "direction": item.direction,
+                        "amount": f"{item.amount:.2f}",
+                        "currency": item.currency,
+                        "base_amount": f"{base_amt:.2f}",
+                        "cadence": item.cadence,
+                        "is_overdue": False,
+                        "original_due_date": due.isoformat(),
+                    }
+                )
+            due = advance_recurring_due_date(due, item.cadence)
+            guard += 1
+
+    # Default low-balance radar threshold: 15% of starting cash or 250 units (whichever is greater, capped at 1000)
+    threshold = (
+        low_balance_threshold
+        if low_balance_threshold is not None
+        else min(Decimal("1000.00"), max(Decimal("250.00"), (starting_liquid * Decimal("0.15")).quantize(Decimal("0.01"))))
+    )
+
+    running = starting_liquid
+    lowest_bal = starting_liquid
+    lowest_date = today
+    total_in = Decimal("0.00")
+    total_out = Decimal("0.00")
+    crunch_days = 0
+    calendar_days: list[dict] = []
+
+    for offset in range(days):
+        d = today + timedelta(days=offset)
+        day_events = events_by_day.get(d, [])
+        day_in = sum(
+            (Decimal(e["base_amount"]) for e in day_events if e["direction"] == "inflow"),
+            Decimal("0.00"),
+        )
+        day_out = sum(
+            (Decimal(e["base_amount"]) for e in day_events if e["direction"] == "outflow"),
+            Decimal("0.00"),
+        )
+        running = (running + day_in - day_out).quantize(Decimal("0.01"))
+        total_in += day_in
+        total_out += day_out
+
+        is_low = running < threshold
+        if is_low:
+            crunch_days += 1
+        if running < lowest_bal:
+            lowest_bal = running
+            lowest_date = d
+
+        calendar_days.append(
+            {
+                "date": d.isoformat(),
+                "weekday": d.strftime("%a"),
+                "day_num": d.day,
+                "is_today": offset == 0,
+                "inflow": f"{day_in:.2f}",
+                "outflow": f"{day_out:.2f}",
+                "net": f"{(day_in - day_out):.2f}",
+                "projected_balance": f"{running:.2f}",
+                "is_low_balance": is_low,
+                "events": day_events,
+            }
+        )
+
+    safe_buffer = max(Decimal("0.00"), lowest_bal - threshold).quantize(Decimal("0.01"))
+
+    return {
+        "base_currency": base_ccy,
+        "days": days,
+        "starting_liquid_cash": f"{starting_liquid:.2f}",
+        "ending_projected_balance": f"{running:.2f}",
+        "lowest_projected_balance": f"{lowest_bal:.2f}",
+        "lowest_balance_date": lowest_date.isoformat(),
+        "low_balance_threshold": f"{threshold:.2f}",
+        "crunch_days_count": crunch_days,
+        "total_upcoming_inflows": f"{total_in:.2f}",
+        "total_upcoming_outflows": f"{total_out:.2f}",
+        "net_period_delta": f"{(total_in - total_out):.2f}",
+        "safe_buffer": f"{safe_buffer:.2f}",
+        "calendar": calendar_days,
+    }

@@ -614,6 +614,7 @@ export interface WatchlistItem {
 	target_buy_price: string | null;
 	target_sell_price: string | null;
 	alert_enabled: boolean;
+	notify_email?: boolean;
 	notes: string | null;
 	live_price: number | null;
 	change_pct: number | null;
@@ -628,6 +629,7 @@ export interface MarketsOverview {
 	nbg_forex_rates: NbgForexRate[];
 	ticker_quotes: QuantSignal[];
 	triggered_alerts: WatchlistItem[];
+	owned_holdings?: Record<string, string>;
 	cfo_runway_months: number;
 	cfo_liquid_cash: number;
 	base_currency: string;
@@ -783,4 +785,186 @@ export interface NewsBriefingResponse {
 	personal_takeaway: string;
 	articles_analyzed: number;
 	generated_at: string;
+}
+
+// --- Feature #1: Live Multi-Currency FX Engine ---
+
+export interface FxTickerPair {
+	pair: string;
+	rate: number;
+	diff: number;
+	diff_pct: number;
+}
+
+export interface FxRatesTable {
+	base_currency: string;
+	source: string;
+	valid_from: string;
+	supported_currencies: string[];
+	rates_to_base: Record<string, number>;
+	rates_from_base: Record<string, number>;
+	ticker: FxTickerPair[];
+}
+
+export interface AccountFxItem {
+	account_id: string;
+	name: string;
+	type: string;
+	currency: string;
+	native_balance: string;
+	fx_rate: string;
+	converted_balance: string;
+	daily_fx_delta: string;
+	is_foreign: boolean;
+}
+
+export interface AccountsFxSummary {
+	display_currency: string;
+	source: string;
+	valid_from: string;
+	total_net_converted: string;
+	total_daily_fx_pnl: string;
+	currency_exposure: Array<{ currency: string; converted_total: string; share_pct: number }>;
+	accounts: AccountFxItem[];
+}
+
+// --- Feature #2: 30-Day Cash Flow Calendar ---
+
+export interface CashFlowCalendarEvent {
+	recurring_id: string;
+	merchant_name: string;
+	direction: 'inflow' | 'outflow';
+	amount: string;
+	currency: string;
+	base_amount: string;
+	cadence: string;
+	is_overdue: boolean;
+	original_due_date: string;
+}
+
+export interface CashFlowCalendarDay {
+	date: string;
+	weekday: string;
+	day_num: number;
+	is_today: boolean;
+	inflow: string;
+	outflow: string;
+	net: string;
+	projected_balance: string;
+	is_low_balance: boolean;
+	events: CashFlowCalendarEvent[];
+}
+
+export interface CashFlowCalendarResponse {
+	base_currency: string;
+	days: number;
+	starting_liquid_cash: string;
+	ending_projected_balance: string;
+	lowest_projected_balance: string;
+	lowest_balance_date: string;
+	low_balance_threshold: string;
+	crunch_days_count: number;
+	total_upcoming_inflows: string;
+	total_upcoming_outflows: string;
+	net_period_delta: string;
+	safe_buffer: string;
+	calendar: CashFlowCalendarDay[];
+}
+
+// --- Feature #3: Real Portfolio Holdings ---
+
+export interface PortfolioHoldingItem {
+	id: string;
+	account_id: string | null;
+	symbol: string;
+	display_name: string;
+	asset_type: string;
+	quantity: string;
+	avg_cost: string;
+	currency: string;
+	live_price: string;
+	day_change_pct: number;
+	native_market_value: string;
+	market_value_base: string;
+	cost_basis_base: string;
+	unrealized_pnl_base: string;
+	unrealized_pnl_pct: number;
+	day_pnl_base: string;
+	weight_pct: number;
+	notes: string | null;
+	quote_live: boolean;
+}
+
+export interface PortfolioHoldingsOverview {
+	base_currency: string;
+	total_market_value: string;
+	total_cost_basis: string;
+	total_unrealized_pnl: string;
+	total_unrealized_pnl_pct: number;
+	total_day_pnl: string;
+	holdings_count: number;
+	allocation: Array<{ asset_type: string; market_value_base: string; weight_pct: number }>;
+	holdings: PortfolioHoldingItem[];
+}
+
+// --- Feature #4: Receipts & Statements Vault ---
+
+export interface VaultDocument {
+	id: string;
+	filename: string;
+	mime_type: string;
+	file_size: number;
+	doc_type: string;
+	merchant_name: string | null;
+	total_amount: string | null;
+	currency: string | null;
+	document_date: string | null;
+	return_by_date: string | null;
+	return_status: 'active' | 'expiring_soon' | 'expired' | null;
+	return_days_left: number | null;
+	warranty_expires_at: string | null;
+	warranty_status: 'active' | 'expiring_soon' | 'expired' | null;
+	warranty_days_left: number | null;
+	notes: string | null;
+	extracted_excerpt: string;
+	linked_transactions_count: number;
+	linked_transaction_ids: string[];
+	is_previewable: boolean;
+	semantic_score: number | null;
+	created_at: string;
+}
+
+export interface VaultListResponse {
+	total: number;
+	total_vault_documents: number;
+	expiring_soon_count: number;
+	warranty_tracked_count: number;
+	items: VaultDocument[];
+}
+
+// --- Feature #5: Live Notification Center ---
+
+export interface UserNotificationItem {
+	id: string;
+	kind: 'price_alert' | 'budget_alert' | 'bill_due' | 'anomaly' | 'warranty_expiring' | 'system';
+	severity: 'info' | 'warning' | 'alert' | 'success';
+	title: string;
+	body: string;
+	action_url: string | null;
+	is_read: boolean;
+	emailed_at: string | null;
+	data: Record<string, unknown>;
+	created_at: string;
+}
+
+export interface NotificationPreferences {
+	email_instant_alerts: boolean;
+	email_price_alerts: boolean;
+	email_budget_alerts: boolean;
+}
+
+export interface NotificationFeedResponse {
+	unread_count: number;
+	preferences: NotificationPreferences;
+	items: UserNotificationItem[];
 }

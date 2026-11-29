@@ -1,11 +1,14 @@
+from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.models.markets import PortfolioHolding
 from app.models.planning import FinancialGoal
 from app.models.user import User
 from app.schemas.planning import (
@@ -26,6 +29,10 @@ from app.services.planning_service import (
     get_net_worth_overview,
     simulate_debt_payoff,
     simulate_what_if,
+)
+from app.services.portfolio_service import (
+    get_portfolio_holdings_overview,
+    upsert_portfolio_holding,
 )
 
 router = APIRouter(prefix="/wealth", tags=["Wealth, Goals & Simulators"])
@@ -194,3 +201,126 @@ async def run_what_if_simulation(
     current_user: User = Depends(get_current_user),
 ) -> WhatIfResponse:
     return simulate_what_if(payload)
+
+
+# --- Real Portfolio Holdings Tracker ---
+
+
+class HoldingCreateRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=24)
+    display_name: str | None = Field(default=None, max_length=120)
+    asset_type: str | None = Field(default=None, max_length=20)
+    quantity: Decimal = Field(gt=Decimal("0"))
+    avg_cost: Decimal = Field(gt=Decimal("0"))
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    account_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class HoldingUpdateRequest(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    asset_type: str | None = Field(default=None, max_length=20)
+    quantity: Decimal | None = Field(default=None, gt=Decimal("0"))
+    avg_cost: Decimal | None = Field(default=None, gt=Decimal("0"))
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/holdings")
+async def list_portfolio_holdings(
+    force_refresh: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """List user's real-world stock, ETF, crypto & gold holdings priced live via Yahoo + NBG FX."""
+    return await get_portfolio_holdings_overview(db, current_user, force_refresh=force_refresh)
+
+
+@router.post("/holdings", status_code=status.HTTP_201_CREATED)
+async def add_portfolio_holding(
+    payload: HoldingCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Add a new real holding (or average into an existing symbol lot)."""
+    holding = await upsert_portfolio_holding(
+        db,
+        current_user,
+        symbol=payload.symbol,
+        quantity=payload.quantity,
+        avg_cost=payload.avg_cost,
+        display_name=payload.display_name,
+        asset_type=payload.asset_type,
+        currency=payload.currency,
+        account_id=payload.account_id,
+        notes=payload.notes,
+    )
+    return {
+        "id": str(holding.id),
+        "symbol": holding.symbol,
+        "display_name": holding.display_name,
+        "asset_type": holding.asset_type,
+        "quantity": f"{holding.quantity:.6f}".rstrip("0").rstrip("."),
+        "avg_cost": f"{holding.avg_cost:.4f}".rstrip("0").rstrip("."),
+        "currency": holding.currency,
+        "notes": holding.notes,
+    }
+
+
+@router.patch("/holdings/{holding_id}")
+async def update_portfolio_holding(
+    holding_id: UUID,
+    payload: HoldingUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    holding = await db.scalar(
+        select(PortfolioHolding).where(
+            PortfolioHolding.id == holding_id, PortfolioHolding.user_id == current_user.id
+        )
+    )
+    if holding is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Holding not found.")
+
+    if payload.display_name is not None:
+        holding.display_name = payload.display_name.strip()[:120]
+    if payload.asset_type is not None:
+        holding.asset_type = payload.asset_type.strip().lower()[:20]
+    if payload.quantity is not None:
+        holding.quantity = payload.quantity.quantize(Decimal("0.000001"))
+    if payload.avg_cost is not None:
+        holding.avg_cost = payload.avg_cost.quantize(Decimal("0.0001"))
+    if payload.currency is not None:
+        holding.currency = payload.currency.upper()[:3]
+    if payload.notes is not None:
+        holding.notes = payload.notes
+
+    await db.commit()
+    await db.refresh(holding)
+    return {
+        "id": str(holding.id),
+        "symbol": holding.symbol,
+        "display_name": holding.display_name,
+        "asset_type": holding.asset_type,
+        "quantity": f"{holding.quantity:.6f}".rstrip("0").rstrip("."),
+        "avg_cost": f"{holding.avg_cost:.4f}".rstrip("0").rstrip("."),
+        "currency": holding.currency,
+        "notes": holding.notes,
+    }
+
+
+@router.delete("/holdings/{holding_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_portfolio_holding(
+    holding_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    holding = await db.scalar(
+        select(PortfolioHolding).where(
+            PortfolioHolding.id == holding_id, PortfolioHolding.user_id == current_user.id
+        )
+    )
+    if holding is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Holding not found.")
+    await db.delete(holding)
+    await db.commit()
