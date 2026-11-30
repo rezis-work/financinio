@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import { i18n } from '$lib/i18n/index.svelte';
 	import FinancinioLoader from '$lib/components/FinancinioLoader.svelte';
 	import VoiceLedgerModal from '$lib/components/VoiceLedgerModal.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
@@ -31,7 +32,8 @@
 		BarChart3,
 		Landmark,
 		Building2,
-		Search
+		Search,
+		Languages
 	} from 'lucide-svelte';
 
 	let { children } = $props();
@@ -180,19 +182,33 @@
 						<div class="text-sm font-medium text-white truncate">{auth.user.full_name}</div>
 						<div class="text-xs text-slate-400 truncate">{auth.user.email}</div>
 					</div>
-					<button
-						type="button"
-						onclick={() => theme.toggle()}
-						class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-pointer shrink-0"
-						title="Toggle Dark / Light Theme"
-						aria-label="Toggle Dark / Light Theme"
-					>
-						{#if theme.mode === 'dark'}
-							<Sun class="w-4 h-4" />
-						{:else}
-							<Moon class="w-4 h-4" />
-						{/if}
-					</button>
+					<div class="flex items-center gap-1 shrink-0">
+						<button
+							type="button"
+							data-no-translate
+							onclick={() => i18n.toggle()}
+							class="px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer {i18n.locale === 'ka'
+								? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+								: 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'}"
+							title={i18n.locale === 'ka' ? 'Switch to English' : 'ქართულზე გადართვა'}
+							aria-label="Switch Language"
+						>
+							{i18n.locale === 'ka' ? 'EN' : 'ქარ'}
+						</button>
+						<button
+							type="button"
+							onclick={() => theme.toggle()}
+							class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-pointer shrink-0"
+							title="Toggle Dark / Light Theme"
+							aria-label="Toggle Dark / Light Theme"
+						>
+							{#if theme.mode === 'dark'}
+								<Sun class="w-4 h-4" />
+							{:else}
+								<Moon class="w-4 h-4" />
+							{/if}
+						</button>
+					</div>
 				</div>
 				<button
 					type="button"
@@ -216,6 +232,17 @@
 					<span class="font-bold text-white">Financinio</span>
 				</a>
 				<div class="flex items-center gap-1.5">
+					<button
+						type="button"
+						data-no-translate
+						onclick={() => i18n.toggle()}
+						class="px-2 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer {i18n.locale === 'ka'
+							? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+							: 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white'}"
+						aria-label="Switch Language"
+					>
+						{i18n.locale === 'ka' ? 'EN' : 'ქარ'}
+					</button>
 					<button
 						type="button"
 						onclick={() => (cmdOpen = true)}
@@ -264,6 +291,29 @@
 							{item.label}
 						</a>
 					{/each}
+					<div class="pt-2 mt-1 border-t border-slate-800 flex items-center gap-2">
+						<button
+							type="button"
+							data-no-translate
+							onclick={() => i18n.toggle()}
+							class="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-950 text-slate-200 hover:border-emerald-500/40"
+						>
+							<Languages class="w-3.5 h-3.5 text-emerald-400" />
+							{i18n.locale === 'ka' ? 'English (EN)' : 'ქართული (KA)'}
+						</button>
+						<button
+							type="button"
+							onclick={() => theme.toggle()}
+							class="px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:text-white"
+							aria-label="Toggle Dark / Light Theme"
+						>
+							{#if theme.mode === 'dark'}
+								<Sun class="w-4 h-4" />
+							{:else}
+								<Moon class="w-4 h-4" />
+							{/if}
+						</button>
+					</div>
 					<button
 						type="button"
 						onclick={handleLogout}

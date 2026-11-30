@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { i18n } from '$lib/i18n/index.svelte';
 	import { ApiError } from '$lib/api/client';
 	import {
 		Sparkles,
@@ -16,7 +17,8 @@
 		AlertTriangle,
 		Lock,
 		Mail,
-		User as UserIcon
+		User as UserIcon,
+		Languages
 	} from 'lucide-svelte';
 
 	const CURRENCY_OPTIONS = [
@@ -86,6 +88,19 @@
 </script>
 
 <div class="min-h-dvh grid lg:grid-cols-12 bg-slate-950 relative overflow-hidden">
+	<!-- Top-Right Language Switcher (EN / ქართული) -->
+	<div class="fixed top-4 right-4 z-30" data-no-translate>
+		<button
+			type="button"
+			onclick={() => i18n.toggle()}
+			class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 shadow-lg backdrop-blur transition cursor-pointer"
+			aria-label="Switch Language"
+		>
+			<Languages class="w-3.5 h-3.5 text-emerald-400" />
+			<span>{i18n.locale === 'ka' ? 'English (EN)' : 'ქართული (KA)'}</span>
+		</button>
+	</div>
+
 	<!-- Subtle Background Ambient Orbs -->
 	<div
 		class="pointer-events-none absolute -top-40 -left-32 h-[420px] w-[420px] rounded-full bg-emerald-500/10 blur-3xl"

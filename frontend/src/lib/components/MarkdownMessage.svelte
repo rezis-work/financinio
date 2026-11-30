@@ -45,6 +45,6 @@
 	});
 </script>
 
-<div class="luna-prose {compact ? 'luna-prose-compact' : ''}">
+<div data-no-translate class="luna-prose {compact ? 'luna-prose-compact' : ''}">
 	{@html renderedHtml}
 </div>

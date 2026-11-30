@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { api, ApiError, clearTokens } from '$lib/api/client';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { i18n } from '$lib/i18n/index.svelte';
 	import type {
 		AuditLog,
 		CategorizationRule,
@@ -42,7 +43,8 @@
 		FileJson,
 		FileSpreadsheet,
 		Lock,
-		ChevronRight
+		ChevronRight,
+		Languages
 	} from 'lucide-svelte';
 
 	type SettingsTab = 'profile' | 'emails' | 'categories' | 'rules' | 'security' | 'system';
@@ -749,6 +751,45 @@
 									placeholder="ISO"
 									class="w-24 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono-num text-white uppercase focus:outline-none focus:border-emerald-500"
 								/>
+							</div>
+						</div>
+
+						<!-- Interface Language Selector Card (EN / ქართული) -->
+						<div class="p-4 rounded-xl bg-slate-950/75 border border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+							<div>
+								<div class="text-xs font-semibold text-white flex items-center gap-2">
+									<Languages class="w-4 h-4 text-emerald-400" />
+									Interface Language
+								</div>
+								<p class="text-[11px] text-slate-400 mt-0.5">
+									Choose your preferred display language for all menus, dashboards, tax tools, and loan calculators.
+								</p>
+							</div>
+							<div class="flex items-center gap-2 shrink-0" data-no-translate>
+								<button
+									type="button"
+									onclick={() => {
+										i18n.setLocale('en');
+										showToast('Interface language switched to English.');
+									}}
+									class="px-3.5 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer {i18n.locale === 'en'
+										? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+										: 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'}"
+								>
+									English (EN)
+								</button>
+								<button
+									type="button"
+									onclick={() => {
+										i18n.setLocale('ka');
+										showToast('ინტერფეისის ენა შეიცვალა ქართულზე.');
+									}}
+									class="px-3.5 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer {i18n.locale === 'ka'
+										? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+										: 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'}"
+								>
+									ქართული (KA)
+								</button>
 							</div>
 						</div>
 
