@@ -14,6 +14,7 @@ from app.api.v1 import (
     emails,
     fx,
     ingestion,
+    loans,
     markets,
     news,
     notifications,
@@ -39,6 +40,7 @@ api_router.include_router(fx.router)
 api_router.include_router(tax.router)
 api_router.include_router(rs_ge.router)
 api_router.include_router(accounting.router)
+api_router.include_router(loans.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(vault.router)
 api_router.include_router(budgets.router)

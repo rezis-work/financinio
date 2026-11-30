@@ -4,6 +4,7 @@ from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.finance import Account, CategorizationRule, Category, Transaction
 from app.models.ingestion import ImportBatch, StagedTransaction, UploadedDocument
+from app.models.loans import TrackedLoan
 from app.models.markets import (
     MarketWatchlistItem,
     PaperPortfolio,
@@ -51,4 +52,5 @@ __all__ = [
     "RsGeDocumentLink",
     "ClientInvoice",
     "TaxFilingChecklist",
+    "TrackedLoan",
 ]

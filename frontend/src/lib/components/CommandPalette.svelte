@@ -57,6 +57,7 @@
 		{ href: '/advisor', label: 'Luna AI Advisor', keywords: 'chat ai assistant ask', icon: Sparkles },
 		{ href: '/analytics', label: 'Analytics & CFO Report', keywords: 'heatmap merchants pdf scorecard', icon: BarChart3 },
 		{ href: '/tax', label: 'Tax & 1% IE Autopilot', keywords: 'rs.ge georgia freelancer 1% tax invoice', icon: Landmark },
+		{ href: '/loans', label: 'Bank Loans & Mortgage Studio', keywords: 'loan mortgage bank bog tbc apr nbg pti refinance calculator', icon: Building2 },
 		{ href: '/accounts', label: 'Accounts & FX', keywords: 'bank bog tbc balance currency', icon: Wallet },
 		{ href: '/transactions', label: 'Transactions & Splits', keywords: 'ledger spending iou split bills', icon: ArrowLeftRight },
 		{ href: '/budgets', label: 'Budgets', keywords: 'limits monthly pacing', icon: PieChart },

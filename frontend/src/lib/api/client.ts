@@ -37,6 +37,10 @@ import type {
 	GoalType,
 	ImportBatch,
 	ImportBatchDetail,
+	LoanBenchmarksResponse,
+	LoanCompareResponse,
+	LoanSimulationPayload,
+	LoanSimulationResponse,
 	MarketRiskProfile,
 	MarketScannerResponse,
 	MarketsOverview,
@@ -70,6 +74,7 @@ import type {
 	TaxIncomeEntryItem,
 	TaxSettingsData,
 	TaxSummaryResponse,
+	TrackedLoanItem,
 	Transaction,
 	TransactionListResponse,
 	User,
@@ -1323,5 +1328,61 @@ export const api = {
 		request<{ ok: boolean; amount: string; currency: string }>(
 			'/accounting/payment-split/log-transfer',
 			{ method: 'POST', body: JSON.stringify(payload) }
-		)
+		),
+
+	// Bank Loan, Mortgage & Refinancing Studio
+	getLoanBenchmarks: () => request<LoanBenchmarksResponse>('/loans/benchmarks'),
+
+	simulateLoan: (payload: LoanSimulationPayload) =>
+		request<LoanSimulationResponse>('/loans/simulate', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	compareLoanOffers: (offers: LoanSimulationPayload[]) =>
+		request<LoanCompareResponse>('/loans/compare', {
+			method: 'POST',
+			body: JSON.stringify({ offers })
+		}),
+
+	exportLoanCsv: async (payload: LoanSimulationPayload): Promise<Blob> => {
+		let token = getStoredAccessToken();
+		const doFetch = (authTok: string | null) =>
+			fetch(`${API_BASE}/loans/export-csv`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					...(authTok ? { Authorization: `Bearer ${authTok}` } : {})
+				},
+				credentials: 'include',
+				body: JSON.stringify(payload)
+			});
+		let res = await doFetch(token);
+		if (res.status === 401) {
+			token = await tryRefreshToken();
+			if (token) res = await doFetch(token);
+		}
+		if (!res.ok) throw new ApiError(res.status, 'Loan CSV export failed');
+		return res.blob();
+	},
+
+	listTrackedLoans: () =>
+		request<{ count: number; items: TrackedLoanItem[] }>('/loans'),
+
+	createTrackedLoan: (
+		payload: LoanSimulationPayload & { activate_in_ledger?: boolean; notes?: string | null }
+	) =>
+		request<TrackedLoanItem>('/loans', {
+			method: 'POST',
+			body: JSON.stringify(payload)
+		}),
+
+	recordLoanExtraPayment: (loanId: string, amount: string, note?: string) =>
+		request<TrackedLoanItem>(`/loans/${loanId}/extra-payment`, {
+			method: 'POST',
+			body: JSON.stringify({ amount, note })
+		}),
+
+	deleteTrackedLoan: (loanId: string) =>
+		request<void>(`/loans/${loanId}`, { method: 'DELETE' })
 };

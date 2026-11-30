@@ -30,6 +30,7 @@
 		Mic,
 		BarChart3,
 		Landmark,
+		Building2,
 		Search
 	} from 'lucide-svelte';
 
@@ -43,6 +44,7 @@
 		{ href: '/advisor', label: 'Luna AI Advisor', icon: Sparkles },
 		{ href: '/analytics', label: 'Analytics & PDF', icon: BarChart3 },
 		{ href: '/tax', label: 'Tax & 1% IE', icon: Landmark },
+		{ href: '/loans', label: 'Loans & Mortgage', icon: Building2 },
 		{ href: '/accounts', label: 'Accounts', icon: Wallet },
 		{ href: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
 		{ href: '/budgets', label: 'Budgets', icon: PieChart },

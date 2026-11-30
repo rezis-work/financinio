@@ -1416,3 +1416,222 @@ export interface PaymentSplitResponse {
 		color: string;
 	}>;
 }
+
+// --- Ultra-Flexible Bank Loan, Mortgage & Refinancing Studio ---
+
+export interface LoanPresetItem {
+	id: string;
+	lender: string;
+	name: string;
+	loan_type: 'mortgage' | 'consumer' | 'auto' | 'business' | 'custom';
+	currency: string;
+	principal: number;
+	term_months: number;
+	repayment_method: 'annuity' | 'differentiated';
+	rate_type: 'fixed' | 'floating' | 'hybrid';
+	index_name: 'nbg_refi' | 'sofr' | 'euribor' | 'none';
+	index_rate_pct: number;
+	spread_pct: number;
+	nominal_rate_pct: number;
+	hybrid_fixed_months?: number;
+	hybrid_followup_rate_pct?: number;
+	origination_fee_pct: number;
+	notary_appraisal_fee: number;
+	monthly_insurance_pct: number;
+	early_repayment_fee_pct: number;
+}
+
+export interface LoanBenchmarksResponse {
+	as_of: string;
+	nbg_refinancing_pct: number;
+	nbg_source: string;
+	sofr_pct: number;
+	sofr_date: string;
+	sofr_source: string;
+	euribor_6m_pct: number;
+	euribor_source: string;
+	fx: {
+		USD_GEL: number;
+		EUR_GEL: number;
+		valid_from: string;
+		source: string;
+	};
+	presets: LoanPresetItem[];
+}
+
+export interface LoanLumpSumInput {
+	month: number;
+	amount: number;
+	label?: string;
+}
+
+export interface LoanSimulationPayload {
+	name: string;
+	lender_name: string;
+	loan_type: 'mortgage' | 'consumer' | 'auto' | 'business' | 'custom';
+	currency: string;
+	principal: number;
+	down_payment: number;
+	term_months: number;
+	repayment_method: 'annuity' | 'differentiated';
+	rate_type: 'fixed' | 'floating' | 'hybrid';
+	nominal_rate_pct: number;
+	index_name: 'nbg_refi' | 'sofr' | 'euribor' | 'none';
+	index_rate_pct: number;
+	spread_pct: number;
+	hybrid_fixed_months: number;
+	hybrid_followup_rate_pct: number;
+	origination_fee_pct: number;
+	origination_fee_flat: number;
+	notary_appraisal_fee: number;
+	monthly_insurance_pct: number;
+	early_repayment_fee_pct: number;
+	grace_months: number;
+	grace_mode: 'interest_only' | 'deferred_capitalized';
+	start_date: string;
+	payment_day: number;
+	extra_monthly_payment: number;
+	extra_payment_strategy: 'shorten_term' | 'reduce_payment';
+	lump_sum_payments: LoanLumpSumInput[];
+}
+
+export interface LoanScheduleRow {
+	month: number;
+	date: string;
+	rate_pct: number;
+	payment: number;
+	principal: number;
+	interest: number;
+	insurance: number;
+	extra_payment: number;
+	early_fee: number;
+	total_outflow: number;
+	remaining_balance: number;
+}
+
+export interface LoanYearlySummaryRow {
+	year_num: number;
+	calendar_year: number;
+	principal: number;
+	interest: number;
+	insurance_and_fees: number;
+	total_paid: number;
+	ending_balance: number;
+}
+
+export interface LoanSimulationResponse {
+	currency: string;
+	principal: number;
+	down_payment: number;
+	asset_price: number;
+	scheduled_term_months: number;
+	actual_months: number;
+	payoff_date: string;
+	nominal_rate_pct: number;
+	effective_apr_pct: number;
+	monthly_payment: number;
+	max_monthly_payment: number;
+	min_monthly_payment: number;
+	upfront_fees: number;
+	total_interest: number;
+	total_insurance: number;
+	total_early_fees: number;
+	total_extra_principal: number;
+	total_paid: number;
+	total_cost_of_credit: number;
+	early_payoff_impact: {
+		has_extras: boolean;
+		interest_saved: number;
+		months_saved: number;
+		early_fees_paid: number;
+		net_savings_after_fees: number;
+	};
+	stress_tests: {
+		current_fx_to_gel: number;
+		monthly_payment_gel: number;
+		rate_shocks: Array<{
+			shock_pct: number;
+			new_rate_pct: number;
+			new_monthly_payment: number;
+			monthly_delta: number;
+			extra_total_interest: number;
+		}>;
+		fx_shocks: Array<{
+			depreciation_pct: number;
+			new_fx_rate: number;
+			monthly_payment_gel: number;
+			monthly_delta_gel: number;
+		}>;
+	};
+	affordability: {
+		base_currency: string;
+		avg_monthly_income_base: number;
+		existing_monthly_debt_base: number;
+		new_loan_monthly_base: number;
+		total_pti_pct: number;
+		nbg_max_pti_pct: number;
+		is_fx_hedged: boolean;
+		post_loan_monthly_surplus: number;
+		post_loan_runway_months: number;
+		approval_likelihood: 'high' | 'moderate' | 'low' | 'unknown';
+		cfo_verdict: 'comfortable' | 'tight' | 'high_risk' | 'insufficient_data';
+		reasons: string[];
+	} | null;
+	yearly_summary: LoanYearlySummaryRow[];
+	schedule: LoanScheduleRow[];
+}
+
+export interface LoanCompareResponse {
+	base_currency: string;
+	offers: Array<{
+		slot: number;
+		name: string;
+		lender_name: string;
+		currency: string;
+		rate_type: string;
+		repayment_method: string;
+		term_months: number;
+		nominal_rate_pct: number;
+		effective_apr_pct: number;
+		monthly_payment: number;
+		monthly_payment_base: number;
+		total_interest: number;
+		total_interest_base: number;
+		total_paid: number;
+		total_paid_base: number;
+		upfront_fees: number;
+		fx_risk: boolean;
+		rate_risk: boolean;
+	}>;
+	winners: {
+		lowest_monthly: number | null;
+		lowest_total_cost: number | null;
+		lowest_effective_apr: number | null;
+	};
+}
+
+export interface TrackedLoanItem {
+	id: string;
+	account_id: string | null;
+	recurring_item_id: string | null;
+	name: string;
+	lender_name: string;
+	loan_type: string;
+	currency: string;
+	principal: string;
+	down_payment: string;
+	remaining_balance: string;
+	paid_progress_pct: number;
+	term_months: number;
+	repayment_method: string;
+	rate_type: string;
+	nominal_rate_pct: string;
+	index_name: string | null;
+	start_date: string;
+	payment_day: number;
+	computed_monthly_payment: string;
+	computed_effective_apr_pct: string;
+	computed_total_interest: string;
+	status: 'active' | 'paid_off' | 'draft_offer';
+	notes: string | null;
+}
